@@ -1,0 +1,44 @@
+{
+  "id": "mock_portal",
+  "title": "FormBol mock e-Mitra portal (localhost)",
+  "url_patterns": ["http://127.0.0.1:8000/portal/*", "http://localhost:8000/portal/*"],
+  "block_submit": true,
+  "fingerprint": ["#frmApplication", "#hdnPortalVersion[value='mock-1']"],
+  "forms": {
+    "caste_certificate": {
+      "page": "caste.html",
+      "submit": "#btnSubmit",
+      "fields": {
+        "applicant_name": {"selector": "#txtApplicantName", "type": "text"},
+        "father_name": {"selector": "#txtFatherName", "type": "text"},
+        "mother_name": {"selector": "#txtMotherName", "type": "text"},
+        "gender": {"selector": "#ddlGender", "type": "select"},
+        "date_of_birth": {"selector": "#txtDOB", "type": "text"},
+        "caste": {"selector": "#ddlCaste", "type": "select"},
+        "village_ward": {"selector": "#txtVillage", "type": "text"},
+        "district": {"selector": "#ddlDistrict", "type": "select"},
+        "tehsil": {"selector": "#ddlTehsil", "type": "select", "after": "district"},
+        "jan_aadhaar_no": {"selector": "#txtJanAadhaar", "type": "text", "manual_only": true},
+        "mobile": {"selector": "#txtMobile", "type": "text"}
+      }
+    },
+    "income_certificate": {
+      "page": "income.html",
+      "submit": "#btnSubmit",
+      "fields": {
+        "applicant_name": {"selector": "#txtApplicantName", "type": "text"},
+        "father_name": {"selector": "#txtFatherName", "type": "text"},
+        "mother_name": {"selector": "#txtMotherName", "type": "text"},
+        "gender": {"selector": "#ddlGender", "type": "select"},
+        "date_of_birth": {"selector": "#txtDOB", "type": "text"},
+        "village_ward": {"selector": "#txtVillage", "type": "text"},
+        "district": {"selector": "#ddlDistrict", "type": "select"},
+        "tehsil": {"selector": "#ddlTehsil", "type": "select", "after": "district"},
+        "jan_aadhaar_no": {"selector": "#txtJanAadhaar", "type": "text", "manual_only": true},
+        "mobile": {"selector": "#txtMobile", "type": "text"},
+        "annual_income": {"selector": "#txtAnnualIncome", "type": "text"},
+        "income_source": {"selector": "#ddlIncomeSource", "type": "select"}
+      }
+    }
+  }
+}

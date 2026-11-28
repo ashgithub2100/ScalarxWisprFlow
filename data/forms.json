@@ -1,0 +1,71 @@
+{
+  "_note": "Single source of truth per form (STRUCT-1): field ids/types, Hindi questions, document rules. Site adapters map these field ids to page selectors. Field labels and dropdown values are DEMO values: replace them with the real portal's once operator access arrives (PORTAL-1).",
+  "fields": {
+    "applicant_name": {"type": "text", "label": "आवेदक का नाम", "keywords": ["आवेदक", "मेरा नाम", "अपना नाम"], "question": "आवेदक का पूरा नाम बताइए।", "spoken": true},
+    "father_name": {"type": "text", "label": "पिता का नाम", "keywords": ["पिता", "पापा", "pita", "father"], "question": "पिता जी का नाम बताइए।", "spoken": true},
+    "mother_name": {"type": "text", "label": "माता का नाम", "keywords": ["माता", "माँ", "मां", "mata", "mother"], "question": "माता जी का नाम बताइए।", "spoken": true},
+    "gender": {"type": "select", "label": "लिंग", "keywords": ["लिंग", "gender"], "question": "आवेदक महिला हैं या पुरुष?", "spoken": true, "options": "gender"},
+    "date_of_birth": {"type": "date", "label": "जन्म तिथि", "keywords": ["जन्म", "तारीख", "तिथि", "janm", "birth"], "question": "जन्म की तारीख बताइए।", "spoken": true},
+    "caste": {"type": "select", "label": "जाति", "keywords": ["जाति", "jati", "caste"], "question": "आपकी जाति क्या है?", "spoken": true, "options": "caste"},
+    "village_ward": {"type": "text", "label": "गाँव / वार्ड", "keywords": ["गाँव", "गांव", "वार्ड", "gaon", "village"], "question": "आप किस गाँव या वार्ड में रहते हैं?", "spoken": true},
+    "district": {"type": "select", "label": "जिला", "keywords": ["जिला", "जिले", "zila", "district"], "question": "आपका जिला कौन सा है?", "spoken": true, "options": "district"},
+    "tehsil": {"type": "select", "label": "तहसील", "keywords": ["तहसील", "tehsil"], "question": "आपकी तहसील कौन सी है?", "spoken": true, "options": "tehsil", "depends_on": "district"},
+    "jan_aadhaar_no": {"type": "id_number", "label": "जन आधार संख्या", "keywords": ["जन आधार", "आधार"], "question": null, "spoken": false},
+    "mobile": {"type": "mobile", "label": "मोबाइल नंबर", "keywords": ["मोबाइल", "फोन", "नंबर", "mobile", "phone"], "question": "मोबाइल नंबर बताइए।", "spoken": true},
+    "annual_income": {"type": "integer", "label": "वार्षिक आय (₹)", "keywords": ["आय", "आमदनी", "कमाई", "income"], "question": "परिवार की सालाना आमदनी कितनी है?", "spoken": true},
+    "income_source": {"type": "select", "label": "आय का स्रोत", "keywords": ["स्रोत", "काम", "धंधा", "source"], "question": "आमदनी किस काम से होती है?", "spoken": true, "options": "income_source"}
+  },
+  "forms": {
+    "caste_certificate": {
+      "title": "जाति प्रमाण पत्र (नया आवेदन)",
+      "fields": ["applicant_name", "father_name", "mother_name", "gender", "date_of_birth", "caste", "village_ward", "district", "tehsil", "jan_aadhaar_no", "mobile"],
+      "required": ["applicant_name", "father_name", "gender", "date_of_birth", "caste", "village_ward", "district", "tehsil", "mobile"],
+      "documents": [
+        {"id": "aadhaar", "label": "आधार / जन आधार"},
+        {"id": "ration_card", "label": "राशन कार्ड"},
+        {"id": "father_caste_certificate", "label": "पिता का जाति प्रमाण पत्र", "required_when_category": ["SC", "ST", "OBC", "MBC"]},
+        {"id": "affidavit", "label": "शपथ पत्र"}
+      ],
+      "next_form": {"id": "income_certificate", "question": "आय प्रमाण पत्र भी बनवाना है?"}
+    },
+    "income_certificate": {
+      "title": "आय प्रमाण पत्र (नया आवेदन)",
+      "fields": ["applicant_name", "father_name", "mother_name", "gender", "date_of_birth", "village_ward", "district", "tehsil", "jan_aadhaar_no", "mobile", "annual_income", "income_source"],
+      "required": ["applicant_name", "father_name", "gender", "date_of_birth", "village_ward", "district", "tehsil", "mobile", "annual_income", "income_source"],
+      "documents": [
+        {"id": "aadhaar", "label": "आधार / जन आधार"},
+        {"id": "ration_card", "label": "राशन कार्ड"},
+        {"id": "income_proof", "label": "आय का प्रमाण (वेतन पर्ची / पटवारी रिपोर्ट / स्व-घोषणा)"},
+        {"id": "affidavit", "label": "शपथ पत्र"}
+      ],
+      "next_form": null
+    }
+  },
+  "option_lists": {
+    "gender": [
+      {"value": "F", "label": "महिला", "variants": ["महिला", "औरत", "स्त्री", "लड़की", "mahila", "female"]},
+      {"value": "M", "label": "पुरुष", "variants": ["पुरुष", "आदमी", "लड़का", "purush", "male"]},
+      {"value": "O", "label": "अन्य", "variants": ["अन्य", "other"]}
+    ],
+    "district": [
+      {"value": "JODHPUR", "label": "जोधपुर", "variants": ["जोधपुर", "jodhpur"]},
+      {"value": "JAIPUR", "label": "जयपुर", "variants": ["जयपुर", "jaipur"]},
+      {"value": "BARMER", "label": "बाड़मेर", "variants": ["बाड़मेर", "बाडमेर", "barmer"]}
+    ],
+    "tehsil": [
+      {"value": "LUNI", "label": "लूणी", "variants": ["लूणी", "लूनी", "luni"], "parent": "JODHPUR"},
+      {"value": "BILARA", "label": "बिलाड़ा", "variants": ["बिलाड़ा", "बिलाडा", "bilara"], "parent": "JODHPUR"},
+      {"value": "OSIAN", "label": "ओसियां", "variants": ["ओसियां", "ओसियाँ", "osian"], "parent": "JODHPUR"},
+      {"value": "SANGANER", "label": "सांगानेर", "variants": ["सांगानेर", "सांगानेर", "sanganer"], "parent": "JAIPUR"},
+      {"value": "AMER", "label": "आमेर", "variants": ["आमेर", "आमेर", "amer", "amber"], "parent": "JAIPUR"},
+      {"value": "BALOTRA", "label": "बालोतरा", "variants": ["बालोतरा", "balotra"], "parent": "BARMER"}
+    ],
+    "income_source": [
+      {"value": "AGRICULTURE", "label": "खेती", "variants": ["खेती", "किसानी", "खेतीबाड़ी", "kheti", "farming"]},
+      {"value": "LABOUR", "label": "मजदूरी", "variants": ["मजदूरी", "मज़दूरी", "मनरेगा", "majdoori", "labour"]},
+      {"value": "SALARY", "label": "नौकरी / वेतन", "variants": ["नौकरी", "वेतन", "तनख्वाह", "naukri", "salary", "job"]},
+      {"value": "BUSINESS", "label": "व्यापार", "variants": ["व्यापार", "दुकान", "धंधा", "business", "shop"]},
+      {"value": "OTHER", "label": "अन्य", "variants": ["अन्य", "other"]}
+    ]
+  }
+}

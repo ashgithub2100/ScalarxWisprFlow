@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+# recorded turns and voice clips stay on this laptop (privacy)
+data/fixtures/replay.json
+data/fixtures/*.webm
+data/fixtures/*.wav
+.gstack/

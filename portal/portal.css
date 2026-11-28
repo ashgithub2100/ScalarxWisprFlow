@@ -1,0 +1,16 @@
+body { font-family: "Noto Sans Devanagari", system-ui, sans-serif; margin: 0; background: #f4f4f0; color: #222; }
+header { background: #7a1f1f; color: #fff; padding: 12px 20px; }
+header h1 { margin: 0; font-size: 18px; }
+header p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
+main { max-width: 760px; margin: 20px auto; background: #fff; border: 1px solid #ccc; padding: 20px 24px; }
+h2 { font-size: 17px; border-bottom: 2px solid #7a1f1f; padding-bottom: 6px; }
+.row { display: grid; grid-template-columns: 200px 1fr; gap: 10px; align-items: center; margin: 10px 0; }
+label { font-size: 14px; }
+input, select { font: inherit; padding: 6px 8px; border: 1px solid #999; border-radius: 3px; }
+.req::after { content: " *"; color: #b00; }
+.actions { margin-top: 20px; display: flex; gap: 12px; align-items: center; }
+button { font: inherit; padding: 8px 18px; background: #7a1f1f; color: #fff; border: 0; border-radius: 3px; cursor: pointer; }
+button:disabled { background: #aaa; cursor: not-allowed; }
+#submitMsg { color: #176b1f; font-weight: 600; }
+.note { font-size: 12px; color: #666; }
+@media (max-width: 600px) { .row { grid-template-columns: 1fr; } main { margin: 0; border: 0; } }
