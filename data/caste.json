@@ -1,0 +1,18 @@
+{
+  "_note": "DEMO SUBSET, NOT AUTHORITATIVE. CASTE-1: replace with the official Rajasthan SC/ST/OBC/MBC lists (government-published source) before any real use, and cite that source here. Categories below must be checked against the official lists.",
+  "source": "unverified demo subset",
+  "options": [
+    {"value": "MEGHWAL", "label": "मेघवाल", "category": "SC", "variants": ["मेघवाल", "मेघवार", "meghwal", "meghwar"]},
+    {"value": "BAIRWA", "label": "बैरवा", "category": "SC", "variants": ["बैरवा", "bairwa"]},
+    {"value": "RAIGAR", "label": "रैगर", "category": "SC", "variants": ["रैगर", "रेगर", "raigar", "regar"]},
+    {"value": "MEENA", "label": "मीणा", "category": "ST", "variants": ["मीणा", "मीना", "meena", "mina"]},
+    {"value": "BHIL", "label": "भील", "category": "ST", "variants": ["भील", "bhil"]},
+    {"value": "JAT", "label": "जाट", "category": "OBC", "variants": ["जाट", "jat"]},
+    {"value": "MALI", "label": "माली", "category": "OBC", "variants": ["माली", "सैनी", "mali", "saini"]},
+    {"value": "KUMHAR", "label": "कुम्हार", "category": "OBC", "variants": ["कुम्हार", "प्रजापत", "kumhar", "prajapat"]},
+    {"value": "GURJAR", "label": "गुर्जर", "category": "MBC", "variants": ["गुर्जर", "गूजर", "gurjar", "gujar"]},
+    {"value": "BANJARA", "label": "बंजारा", "category": "MBC", "variants": ["बंजारा", "banjara"]},
+    {"value": "RAIKA", "label": "रायका / रेबारी", "category": "MBC", "variants": ["रायका", "रेबारी", "raika", "rebari"]},
+    {"value": "MEGHWANSHI", "label": "मेघवंशी", "category": "SC", "variants": ["मेघवंशी", "meghwanshi"]}
+  ]
+}

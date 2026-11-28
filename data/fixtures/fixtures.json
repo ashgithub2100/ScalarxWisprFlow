@@ -1,0 +1,14 @@
+[
+  {"n": 1, "text": "सुनीता मेघवाल", "note": "applicant name"},
+  {"n": 2, "text": "रमेश", "note": "father (misheard on purpose)"},
+  {"n": 3, "text": "पिता का नाम रमेश नहीं, रामेश्वर", "note": "beat 1: single-field correction"},
+  {"n": 4, "text": "कमला देवी", "note": "mother"},
+  {"n": 5, "text": "महिला", "note": "gender"},
+  {"n": 6, "text": "14/08/1998", "note": "date of birth (Sarvam often returns digits)"},
+  {"n": 7, "text": "मेघवाड़", "note": "beat 2: spoken caste variant -> confirm"},
+  {"n": 8, "text": "हाँ", "note": "confirm caste -> father's certificate becomes required"},
+  {"n": 9, "text": "खेजड़ली", "note": "village"},
+  {"n": 10, "text": "जोधपुर", "note": "district"},
+  {"n": 11, "text": "लूणी", "note": "tehsil"},
+  {"n": 12, "text": "9829012345", "note": "mobile"}
+]

@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+httpx
+anthropic>=2
+rapidfuzz
+indic-transliteration
+python-multipart
+pytest

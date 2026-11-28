@@ -1,0 +1,263 @@
+"""FormBol backend. Run:  .venv/Scripts/python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+
+Binds to localhost only (SEC-1). Session data lives in memory and is wiped on
+"new citizen" or after 30 minutes idle. Audio clips are never stored, except
+when REPLAY recording is explicitly on (then only transcript + ops are kept).
+"""
+from __future__ import annotations
+
+import asyncio
+import html
+import logging
+import os
+import time
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import rules
+from .pipeline import (ClaudeExtractor, Pipeline, ReplayStore, RuleExtractor, SarvamSTT, SarvamTTS,
+                       build_readback, load_fixtures)
+from .schema import DATA_DIR, ROOT, load_adapters, load_catalog
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+log = logging.getLogger("formbol")
+
+IDLE_WIPE_S = 30 * 60
+OVERRIDE_REASONS = {"doc_tomorrow": "दस्तावेज़ कल आएगा", "verified_manually": "हाथ से जाँचा गया", "other": "अन्य"}
+
+def _load_dotenv(path: Path = ROOT / ".env") -> None:
+    """Minimal .env reader: KEY=VALUE lines; real environment variables win."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            if value.strip():
+                os.environ.setdefault(key.strip(), value.strip())
+
+
+_load_dotenv()
+catalog = load_catalog()
+adapters = load_adapters(catalog)  # fails at startup if an adapter misses a field (STRUCT-1)
+
+
+def _build_pipeline() -> Pipeline:
+    sarvam_key = os.environ.get("SARVAM_API_KEY")
+    stt = SarvamSTT(sarvam_key, model=os.environ.get("FORMBOL_STT_MODEL", "saaras:v4"),
+                    mode=os.environ.get("FORMBOL_STT_MODE", "transcribe")) if sarvam_key else None
+    use_claude = os.environ.get("FORMBOL_EXTRACTOR", "claude" if os.environ.get("ANTHROPIC_API_KEY") else "rules")
+    extractor = ClaudeExtractor(effort=os.environ.get("FORMBOL_LLM_EFFORT", "low")) if use_claude == "claude" else RuleExtractor()
+    tts = SarvamTTS(sarvam_key) if sarvam_key and os.environ.get("FORMBOL_READBACK_TTS", "1") == "1" else None
+    replay_mode = os.environ.get("REPLAY", "0")  # 0 = off, record = save turns, 1 = serve saved turns only
+    replay = ReplayStore(DATA_DIR / "fixtures" / "replay.json") if replay_mode in ("1", "record") else None
+    return Pipeline(catalog, stt=stt, extractor=extractor, tts=tts, replay=replay, replay_only=replay_mode == "1")
+
+
+pipeline = _build_pipeline()
+sessions: dict[str, rules.Session] = {}
+locks: dict[str, asyncio.Lock] = {}
+
+app = FastAPI(title="FormBol")
+ext_id = os.environ.get("FORMBOL_EXTENSION_ID")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=rf"^chrome-extension://{ext_id or '[a-p]{32}'}$",
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+app.mount("/portal", StaticFiles(directory=ROOT / "portal", html=True), name="portal")
+
+
+def _get(session_id: str) -> rules.Session:
+    now = time.time()
+    for sid in [s for s, sess in sessions.items() if now - sess.last_seen > IDLE_WIPE_S]:
+        sessions.pop(sid, None)
+        locks.pop(sid, None)
+    sess = sessions.get(session_id)
+    if not sess:
+        raise HTTPException(404, "session not found (expired or wiped)")
+    sess.touch()
+    return sess
+
+
+def _state(sess: rules.Session) -> dict:
+    return rules.state_for(catalog, sess)
+
+
+@app.get("/")
+def root():
+    return RedirectResponse("/portal/caste.html")
+
+
+@app.get("/health")
+def health():
+    return {"stt": "sarvam" if pipeline.stt else "not_configured",
+            "extractor": pipeline.extractor.name,
+            "readback_tts": bool(pipeline.tts),
+            "replay": "serve" if pipeline.replay_only else ("record" if pipeline.replay else "off"),
+            "adapters": list(adapters)}
+
+
+@app.get("/options")
+def options():
+    """Dropdown lists for the mock portal pages (same lists the matcher uses)."""
+    return {k: [{"value": o["value"], "label": o["label"], **({"parent": o["parent"]} if "parent" in o else {})}
+                for o in v] for k, v in catalog.option_lists.items()}
+
+
+@app.get("/adapters")
+def get_adapters():
+    return adapters
+
+
+@app.post("/session")
+def new_session():
+    sess = rules.Session()
+    sessions[sess.id] = sess
+    locks[sess.id] = asyncio.Lock()
+    return _state(sess)
+
+
+@app.get("/session/{sid}/state")
+def get_state(sid: str):
+    return _state(_get(sid))
+
+
+@app.post("/session/{sid}/consent")
+def give_consent(sid: str):
+    sess = _get(sid)
+    sess.consent = True
+    sess.started_at = sess.started_at or time.time()
+    return _state(sess)
+
+
+@app.post("/session/{sid}/new_citizen")
+def new_citizen(sid: str):
+    sessions.pop(sid, None)
+    locks.pop(sid, None)
+    return new_session()
+
+
+@app.post("/session/{sid}/turn")
+async def turn(sid: str, audio: UploadFile | None = File(None), text: str | None = Form(None)):
+    sess = _get(sid)
+    if not sess.consent:
+        raise HTTPException(403, "consent not given")
+    if audio is None and text is None:
+        raise HTTPException(400, "send audio or text")
+    data = await audio.read() if audio is not None else None
+    async with locks[sid]:  # EDGE-1: one turn at a time per session
+        result = await pipeline.run_turn(sess, audio=data, mime=(audio.content_type if audio else "text/plain") or "audio/webm",
+                                         text=text)
+    del data  # clips are not kept
+    return {"turn": result, "state": _state(sess)}
+
+
+@app.post("/session/{sid}/fixture/{n}")
+async def play_fixture(sid: str, n: int):
+    """OV-7: send a recorded fixture through the real pipeline (bypasses the mic)."""
+    sess = _get(sid)
+    if not sess.consent:
+        raise HTTPException(403, "consent not given")
+    fixtures = load_fixtures()
+    if not 1 <= n <= len(fixtures):
+        raise HTTPException(404, f"fixture {n} not found ({len(fixtures)} available)")
+    fx = fixtures[n - 1]
+    audio = None
+    if fx.get("file") and (DATA_DIR / "fixtures" / fx["file"]).exists():
+        audio = (DATA_DIR / "fixtures" / fx["file"]).read_bytes()
+    async with locks[sid]:
+        result = await pipeline.run_turn(sess, audio=audio, mime=fx.get("mime", "audio/webm"),
+                                         text=None if audio else fx["text"])
+    return {"turn": result, "state": _state(sess)}
+
+
+class ManualSet(BaseModel):
+    field: str
+    value: str
+
+
+@app.post("/session/{sid}/manual_set")
+def manual(sid: str, body: ManualSet):
+    sess = _get(sid)
+    if body.field not in catalog.fields:
+        raise HTTPException(400, "unknown field")
+    rules.manual_set(catalog, sess, body.field, body.value)
+    return _state(sess)
+
+
+class DocTick(BaseModel):
+    doc: str
+    ticked: bool
+
+
+@app.post("/session/{sid}/doc")
+def doc(sid: str, body: DocTick):
+    sess = _get(sid)
+    (sess.docs_ticked.add if body.ticked else sess.docs_ticked.discard)(body.doc)
+    return _state(sess)
+
+
+class Override(BaseModel):
+    risk: str
+    reason: str
+
+
+@app.post("/session/{sid}/override")
+def override(sid: str, body: Override):
+    sess = _get(sid)
+    if body.reason not in OVERRIDE_REASONS:
+        raise HTTPException(400, f"reason must be one of {list(OVERRIDE_REASONS)}")
+    open_ids = {r["id"] for r in rules.compute_risks(catalog, sess, sess.active_form)}
+    if body.risk not in open_ids:
+        raise HTTPException(400, "no such open risk")
+    sess.overrides.setdefault(sess.active_form, {})[body.risk] = body.reason
+    return _state(sess)
+
+
+class FormSwitch(BaseModel):
+    form: str
+
+
+@app.post("/session/{sid}/form")
+def switch_form(sid: str, body: FormSwitch):
+    sess = _get(sid)
+    if body.form not in catalog.forms:
+        raise HTTPException(400, "unknown form")
+    sess.active_form = body.form
+    sess.awaiting_next_form = False
+    return _state(sess)
+
+
+@app.get("/session/{sid}/readback")
+async def readback(sid: str):
+    sess = _get(sid)
+    text = build_readback(catalog, sess)
+    audio = await pipeline.tts.speak(text) if (pipeline.tts and text) else None
+    return {"text": text, "audio_wav_b64": audio}
+
+
+@app.get("/slip/{sid}", response_class=HTMLResponse)
+def slip(sid: str):
+    sess = _get(sid)
+    st = _state(sess)
+    rows = "".join(
+        f"<tr><td>{html.escape(catalog.field(f)['label'])}</td><td>{html.escape(v['display'])}"
+        f"{'' if v['ok'] else ' ⚠'}</td></tr>"
+        for f, v in st["fields"].items() if catalog.field(f)["type"] != "id_number")
+    docs = "".join(f"<li>{'☑' if d['ticked'] else '☐'} {html.escape(d['label'])}</li>" for d in st["documents"])
+    ovr = "".join(f"<li>{html.escape(r)}: {html.escape(OVERRIDE_REASONS[why])}</li>" for r, why in st["overrides"].items())
+    return f"""<!doctype html><html lang="hi"><meta charset="utf-8"><title>FormBol पर्ची</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:640px;margin:24px auto;padding:0 16px}}
+td{{border-bottom:1px solid #ddd;padding:6px}}@media print{{button{{display:none}}}}</style>
+<h1>{html.escape(st['form_title'])}</h1><p>आपने जो बताया और पुष्टि की:</p>
+<table>{rows}</table><h2>दस्तावेज़</h2><ul>{docs}</ul>
+{'<h2>ऑपरेटर ने छूट दी</h2><ul>' + ovr + '</ul>' if ovr else ''}
+<p>जमा ऑपरेटर करेगा। पहचान संख्या इस पर्ची में नहीं छापी गई है।</p>
+<button onclick="print()">प्रिंट करें</button></html>"""

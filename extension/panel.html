@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>FormBol</title>
+<style>
+  :root { --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --red:#b91c1c; --amber:#d97706; --blue:#2563eb; --green:#15803d; }
+  body { font-family: "Noto Sans Devanagari", system-ui, sans-serif; margin: 0; color: var(--ink); font-size: 14px; }
+  section { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
+  button { font: inherit; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  #question { font-size: 22px; line-height: 1.35; margin: 4px 0 12px; }
+  #talk { width: 100%; padding: 14px; font-size: 16px; border-radius: 10px; }
+  #talk.listening { background: var(--red); border-color: var(--red); color: #fff; }
+  #talk.thinking { background: var(--amber); border-color: var(--amber); color: #fff; }
+  #status { color: var(--muted); margin-top: 6px; min-height: 1.2em; }
+  #status.err { color: var(--red); }
+  .risk { border: 1px solid #fecaca; background: #fef2f2; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+  .chain { font-weight: 600; margin-top: 4px; }
+  .risk select { margin-top: 6px; font: inherit; }
+  .doc label { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+  .turn { border-left: 3px solid var(--line); padding: 2px 8px; margin: 4px 0; }
+  .turn .applied { color: var(--green); font-size: 12px; }
+  .turn .rescue { color: var(--red); font-size: 12px; }
+  #stats { display: flex; gap: 12px; font-weight: 600; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  #typeIn { display: flex; gap: 6px; margin-top: 8px; }
+  #typeIn input { flex: 1; font: inherit; padding: 6px; }
+  #consentBox p { margin: 0 0 10px; }
+  #notice { background: #fffbeb; border: 1px solid #fde68a; padding: 8px; border-radius: 6px; display: none; }
+  details pre { white-space: pre-wrap; font-size: 11px; background: #f8fafc; padding: 6px; max-height: 200px; overflow: auto; }
+  .hidden { display: none !important; }
+  .ok { color: var(--green); }
+</style>
+</head>
+<body>
+  <section id="consentBox">
+    <h2>सहमति (Consent)</h2>
+    <p id="consentText">नागरिक को पढ़कर सुनाएँ: “आपके जवाब इस फॉर्म को भरने के लिए सुने जाएँगे। आवाज़ Sarvam AI और लिखा हुआ जवाब Anthropic (Claude) को प्रोसेस करने के लिए भेजा जाता है। आवाज़ सेव नहीं होती। पहचान संख्या बोलकर नहीं ली जाती।”</p>
+    <button id="btnConsent" class="primary">सहमति मिली — शुरू करें</button>
+  </section>
+
+  <div id="main" class="hidden">
+    <section>
+      <div id="notice"></div>
+      <h2 id="formTitle"></h2>
+      <div id="question">…</div>
+      <button id="talk" class="primary">🎙 सुनें (Alt+Shift+M)</button>
+      <div id="status"></div>
+      <div id="typeIn">
+        <input id="typeText" placeholder="या जवाब टाइप करें…">
+        <button id="btnType">भेजें</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnOpenNext" class="hidden">अगला फॉर्म खोलें</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>खारिज होने के जोखिम</h2>
+      <div id="risks"><span class="ok">कोई जोखिम नहीं</span></div>
+    </section>
+
+    <section>
+      <h2>दस्तावेज़</h2>
+      <div id="docs"></div>
+    </section>
+
+    <section>
+      <h2>बातचीत</h2>
+      <div id="turns"></div>
+    </section>
+
+    <section>
+      <div id="stats"></div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnReadback">पढ़कर सुनाएँ</button>
+        <button id="btnSlip">पर्ची</button>
+        <button id="btnNew">नया नागरिक</button>
+      </div>
+    </section>
+
+    <section>
+      <details>
+        <summary>Debug</summary>
+        <div class="row" style="margin:8px 0">
+          <input id="fixtureN" type="number" min="1" value="1" style="width:60px">
+          <button id="btnFixture">play fixture N</button>
+        </div>
+        <pre id="debug"></pre>
+      </details>
+    </section>
+  </div>
+<script src="panel.js"></script>
+</body>
+</html>

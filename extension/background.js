@@ -1,0 +1,148 @@
+// FormBol background: the only place that talks to the backend (OV-5).
+// Side panel and content scripts send messages here; every state change is
+// broadcast to the panel and to open portal tabs, so refill works even while
+// the side panel is closed.
+const BACKEND = "http://127.0.0.1:8000";
+let adapters = null;
+
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+
+async function loadAdapters() {
+  if (adapters) return adapters;
+  const ids = ["mock_portal"];  // real_portal is added when operator access arrives (PORTAL-1)
+  adapters = {};
+  for (const id of ids) {
+    const r = await fetch(chrome.runtime.getURL(`adapters/${id}.json`));
+    adapters[id] = await r.json();
+  }
+  return adapters;
+}
+
+function urlMatches(pattern, url) {
+  const re = new RegExp("^" + pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
+  return re.test(url);
+}
+
+async function adapterFor(url) {
+  const all = await loadAdapters();
+  return Object.values(all).find((a) => a.url_patterns.some((p) => urlMatches(p, url))) || null;
+}
+
+async function sessionId() {
+  const { sid } = await chrome.storage.session.get("sid");
+  return sid || null;
+}
+
+async function api(path, { method = "GET", json, form } = {}) {
+  const opts = { method };
+  if (json) { opts.headers = { "Content-Type": "application/json" }; opts.body = JSON.stringify(json); }
+  if (form) opts.body = form;
+  const r = await fetch(BACKEND + path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(body.detail || `HTTP ${r.status}`), { status: r.status });
+  return body;
+}
+
+async function ensureSession() {
+  let sid = await sessionId();
+  if (sid) {
+    try { return { sid, state: await api(`/session/${sid}/state`) }; } catch (e) { if (e.status !== 404) throw e; }
+  }
+  const state = await api("/session", { method: "POST" });
+  await chrome.storage.session.set({ sid: state.session_id });
+  return { sid: state.session_id, state };
+}
+
+async function broadcast(state, extra = {}) {
+  chrome.runtime.sendMessage({ type: "state", state, ...extra }).catch(() => {});  // panel may be closed
+  const all = await loadAdapters();
+  const patterns = Object.values(all).flatMap((a) => a.url_patterns);
+  const tabs = await chrome.tabs.query({ url: patterns });
+  for (const tab of tabs) {
+    const adapter = await adapterFor(tab.url);
+    chrome.tabs.sendMessage(tab.id, { type: "state", state, adapter, ...extra }).catch(() => {});
+  }
+}
+
+function b64ToBlob(b64, mime) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+async function handle(msg, sender) {
+  switch (msg.type) {
+    case "init": {
+      const { state } = await ensureSession();
+      const health = await api("/health").catch(() => null);
+      return { state, health };
+    }
+    case "hello": {  // content script loaded (or reloaded): refill from server state
+      const adapter = await adapterFor(sender.tab.url);
+      if (!adapter) return { adapter: null };
+      let { sid, state } = await ensureSession();
+      if (msg.form && state.form !== msg.form) {
+        state = await api(`/session/${sid}/form`, { method: "POST", json: { form: msg.form } });
+        broadcast(state);
+      }
+      return { adapter, state };
+    }
+    case "page_mismatch":
+      chrome.runtime.sendMessage({ type: "page_mismatch", url: sender.tab.url }).catch(() => {});
+      return {};
+    case "turn": {
+      const { sid } = await ensureSession();
+      const form = new FormData();
+      if (msg.audio_b64) form.append("audio", b64ToBlob(msg.audio_b64, msg.mime), "clip.webm");
+      if (msg.text != null) form.append("text", msg.text);
+      const res = await api(`/session/${sid}/turn`, { method: "POST", form });
+      await broadcast(res.state, { turn: res.turn });
+      return res;
+    }
+    case "fixture": {
+      const { sid } = await ensureSession();
+      const res = await api(`/session/${sid}/fixture/${msg.n}`, { method: "POST" });
+      await broadcast(res.state, { turn: res.turn });
+      return res;
+    }
+    case "action": {  // consent, manual_set, doc, override, readback, new_citizen
+      const { sid } = await ensureSession();
+      const method = msg.method || "POST";
+      const res = await api(`/session/${sid}/${msg.path}`, { method, json: msg.json });
+      if (msg.path === "new_citizen") await chrome.storage.session.set({ sid: res.session_id });
+      if (res.session_id || res.fields) await broadcast(res);
+      return res;
+    }
+    case "slip_url": {
+      const { sid } = await ensureSession();
+      return { url: `${BACKEND}/slip/${sid}` };
+    }
+    case "open_form": {  // operator clicked a button in the panel
+      const all = await loadAdapters();
+      const page = all.mock_portal.forms[msg.form].page;
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const url = `${BACKEND}/portal/${page}`;
+      if (tab) await chrome.tabs.update(tab.id, { url }); else await chrome.tabs.create({ url });
+      return {};
+    }
+    default:
+      throw new Error(`unknown message ${msg.type}`);
+  }
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg.type === "state" || msg.type === "toggle-listen") return false;  // broadcasts, not requests
+  handle(msg, sender).then(
+    (res) => sendResponse({ ok: true, res }),
+    (err) => sendResponse({ ok: false, error: err.message, status: err.status }),
+  );
+  return true;
+});
+
+chrome.commands.onCommand.addListener(async (command, tab) => {
+  if (command !== "toggle-listen") return;
+  // PTT-1: works only while the panel is open; otherwise the shortcut opens it.
+  const delivered = await chrome.runtime.sendMessage({ type: "toggle-listen" }).then(() => true, () => false);
+  if (!delivered && tab) chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
+});

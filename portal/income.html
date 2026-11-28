@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>आय प्रमाण पत्र — मॉक पोर्टल</title>
+<link rel="stylesheet" href="portal.css">
+</head>
+<body>
+<header>
+  <h1>ई-मित्र (मॉक पोर्टल) — आय प्रमाण पत्र</h1>
+  <p>डेमो पेज: यह असली सरकारी पोर्टल नहीं है। कोई डेटा कहीं नहीं भेजा जाता।</p>
+</header>
+<main>
+  <form id="frmApplication" autocomplete="off">
+    <input type="hidden" id="hdnPortalVersion" value="mock-1">
+    <h2 id="lblFormTitle">आय प्रमाण पत्र (नया आवेदन)</h2>
+    <div class="row"><label class="req" for="txtApplicantName">आवेदक का नाम</label><input id="txtApplicantName" name="txtApplicantName" required></div>
+    <div class="row"><label class="req" for="txtFatherName">पिता का नाम</label><input id="txtFatherName" name="txtFatherName" required></div>
+    <div class="row"><label for="txtMotherName">माता का नाम</label><input id="txtMotherName" name="txtMotherName"></div>
+    <div class="row"><label class="req" for="ddlGender">लिंग</label><select id="ddlGender" name="ddlGender" data-list="gender" required></select></div>
+    <div class="row"><label class="req" for="txtDOB">जन्म तिथि (DD/MM/YYYY)</label><input id="txtDOB" name="txtDOB" placeholder="DD/MM/YYYY" required></div>
+    <div class="row"><label class="req" for="txtVillage">गाँव / वार्ड</label><input id="txtVillage" name="txtVillage" required></div>
+    <div class="row"><label class="req" for="ddlDistrict">जिला</label><select id="ddlDistrict" name="ddlDistrict" data-list="district" required></select></div>
+    <div class="row"><label class="req" for="ddlTehsil">तहसील</label><select id="ddlTehsil" name="ddlTehsil" data-list="tehsil" required></select></div>
+    <div class="row"><label for="txtJanAadhaar">जन आधार संख्या</label><input id="txtJanAadhaar" name="txtJanAadhaar" inputmode="numeric" placeholder="ऑपरेटर टाइप करे"></div>
+    <div class="row"><label class="req" for="txtMobile">मोबाइल नंबर</label><input id="txtMobile" name="txtMobile" inputmode="numeric" maxlength="10" required></div>
+    <div class="row"><label class="req" for="txtAnnualIncome">वार्षिक आय (₹)</label><input id="txtAnnualIncome" name="txtAnnualIncome" inputmode="numeric" required></div>
+    <div class="row"><label class="req" for="ddlIncomeSource">आय का स्रोत</label><select id="ddlIncomeSource" name="ddlIncomeSource" data-list="income_source" required></select></div>
+    <div class="actions">
+      <button type="submit" id="btnSubmit">आवेदन जमा करें</button>
+      <span id="submitMsg" hidden></span>
+    </div>
+    <p class="note">* अनिवार्य</p>
+  </form>
+</main>
+<script src="portal.js"></script>
+</body>
+</html>

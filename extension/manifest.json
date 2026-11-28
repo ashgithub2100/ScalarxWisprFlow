@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "FormBol",
+  "version": "0.1.0",
+  "description": "Voice-first form filling for e-Mitra counters. Assist-only: fills fields, never submits.",
+  "action": {"default_title": "FormBol"},
+  "side_panel": {"default_path": "panel.html"},
+  "background": {"service_worker": "background.js"},
+  "permissions": ["sidePanel", "storage"],
+  "host_permissions": ["http://127.0.0.1:8000/*", "http://localhost:8000/*"],
+  "optional_host_permissions": ["https://*.rajasthan.gov.in/*"],
+  "content_scripts": [
+    {
+      "matches": ["http://127.0.0.1:8000/portal/*", "http://localhost:8000/portal/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "toggle-listen": {
+      "suggested_key": {"default": "Alt+Shift+M"},
+      "description": "Start / stop listening"
+    }
+  }
+}
