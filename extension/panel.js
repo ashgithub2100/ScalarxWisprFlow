@@ -93,7 +93,7 @@ function render(s, turn) {
   $("stats").textContent = `जोखिम पकड़े: ${st.risks_caught} · आवाज़ से भरे: ${st.fields_by_voice}/${st.spoken_total} · समय: ${mm}:${ss}`;
 
   if (turn) {
-    $("debug").textContent = JSON.stringify({ health, turn }, null, 1);
+    $("debug").textContent = JSON.stringify({ health, speech: engine, turn }, null, 1);
     if (turn.rescue) { setStatus(`${turn.rescue.say} — ${turn.rescue.stage}: ${turn.rescue.detail}. जवाब टाइप भी कर सकते हैं।`, true); $("typeText").focus(); }
     else if (turn.handled?.handled === "open_next_form") {
       setStatus("आय प्रमाण पत्र: “अगला फॉर्म खोलें” दबाएँ।");
@@ -172,10 +172,78 @@ function resetTalk() {
   $("talk").textContent = "🎙 सुनें (Alt+Shift+M)";
 }
 
+// Speech engine: Sarvam on the server when SARVAM_API_KEY is set; otherwise Chrome's
+// built-in recognition (no key needed, but Chrome sends the audio to Google), else type-only.
+const BrowserSR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let engine = "none";   // "sarvam" | "browser" | "none"
+let recog = null;
+
+function pickEngine() {
+  if (health?.stt === "sarvam") engine = "sarvam";
+  else if (BrowserSR) engine = "browser";
+  else engine = "none";
+  if (engine === "browser") {
+    $("consentText").textContent = "नागरिक को पढ़कर सुनाएँ: “आपके जवाब इस फॉर्म को भरने के लिए सुने जाएँगे। आवाज़ को लिखने के लिए Chrome (Google) की आवाज़ पहचान इस्तेमाल होती है। आवाज़ FormBol सेव नहीं करता। पहचान संख्या बोलकर नहीं ली जाती।”";
+  }
+}
+
+async function micGranted() {
+  // MIC-1: a side panel can't show the permission prompt; grant it once from a tab
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    s.getTracks().forEach((t) => t.stop());
+    return true;
+  } catch (e) {
+    setStatus("माइक की अनुमति चाहिए — खुले टैब में अनुमति दें, फिर दोबारा दबाएँ।", true);
+    chrome.tabs.create({ url: chrome.runtime.getURL("permission.html") });
+    return false;
+  }
+}
+
+async function startBrowserListening() {
+  if (!(await micGranted())) return;
+  const r = new BrowserSR();
+  r.lang = "hi-IN";
+  r.continuous = true;        // keeps listening until the operator presses again (MIC-2)
+  r.interimResults = true;
+  let finalText = "";
+  let error = null;
+  r.onresult = (e) => {
+    let interim = "";
+    finalText = "";
+    for (const res of e.results) (res.isFinal ? (finalText += res[0].transcript) : (interim += res[0].transcript));
+    setStatus("सुना: " + (finalText + interim).trim());
+  };
+  r.onerror = (e) => { error = e.error; };
+  r.onend = () => {
+    clearTimeout(capTimer);
+    recog = null;
+    resetTalk();
+    const text = finalText.trim();
+    if (error && error !== "no-speech" && error !== "aborted") {
+      const why = { "not-allowed": "माइक की अनुमति नहीं", network: "इंटरनेट चाहिए (Chrome की आवाज़ पहचान ऑनलाइन है)" }[error] || error;
+      setStatus(`आवाज़ पहचान नहीं चली: ${why} — जवाब टाइप करें।`, true);
+      if (error === "not-allowed") chrome.tabs.create({ url: chrome.runtime.getURL("permission.html") });
+      return;
+    }
+    if (!text) { setStatus("कुछ सुनाई नहीं दिया — दोबारा बोलें।", true); return; }
+    submitTurn({ text });
+  };
+  recog = r;
+  r.start();
+  capTimer = setTimeout(() => recog && recog.stop(), MAX_CLIP_MS);  // 15 s cap
+  $("talk").className = "listening";
+  $("talk").textContent = "⏹ सुन रहा है… (रोकने के लिए फिर दबाएँ)";
+  setStatus("");
+}
+
 function toggleListen() {
   if (busy || !state?.consent) return;
-  if (recorder && recorder.state === "recording") recorder.stop();   // MIC-2: toggle is the stop on stage
-  else startListening();
+  if (recorder && recorder.state === "recording") return recorder.stop();   // MIC-2: toggle is the stop on stage
+  if (recog) return recog.stop();
+  if (engine === "sarvam") startListening();
+  else if (engine === "browser") startBrowserListening();
+  else { setStatus("इस ब्राउज़र में आवाज़ पहचान नहीं है और SARVAM_API_KEY सेट नहीं — जवाब टाइप करें।", true); $("typeText").focus(); }
 }
 
 $("talk").onclick = toggleListen;
@@ -217,8 +285,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   try {
     const res = await send({ type: "init" });
     health = res.health;
+    pickEngine();
     render(res.state);
-    if (health && health.stt === "not_configured") setStatus("SARVAM_API_KEY सेट नहीं — अभी सिर्फ़ टाइप करके या fixture से चलेगा।", true);
+    if (engine === "browser") setStatus("SARVAM_API_KEY सेट नहीं — Chrome की आवाज़ पहचान से सुनेगा (इंटरनेट चाहिए)।");
+    else if (engine === "none") setStatus("SARVAM_API_KEY सेट नहीं — अभी सिर्फ़ टाइप करके या fixture से चलेगा।", true);
   } catch (e) {
     setStatus("FormBol सर्वर नहीं चल रहा (127.0.0.1:8000)। README देखें।", true);
   }

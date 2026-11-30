@@ -1,38 +1,118 @@
-# FormBol — speak once, check, submit
+# FormBol: speak once, check, submit
 
-Voice-first form filling for e-Mitra counters. The operator asks the questions,
-FormBol listens to the citizen's Hindi answers, fills the portal page, and blocks
-Submit (on the demo portal) when the application would likely be rejected.
+Voice-first form filling for e-Mitra counters in Rajasthan. The operator asks the questions,
+FormBol listens to the citizen's Hindi answers, fills the portal page, and blocks Submit
+(on the demo portal) when the application would likely be rejected, for example a missing
+father's caste certificate for an SC applicant.
+
 Assist-only: it never logs in, never touches OTP/CAPTCHA fields and never submits.
+The portal in this repo is a **mock**, nothing is sent to any government site.
 
-Plan and review decisions: [docs/designs/formbol-live-demo-full-plan.md](docs/designs/formbol-live-demo-full-plan.md)
+Plan and design decisions: [docs/designs/formbol-live-demo-full-plan.md](docs/designs/formbol-live-demo-full-plan.md)
 
-## Run it (Windows, PowerShell)
+## How it works
 
-1. Backend (first time: create the environment)
-   ```powershell
-   python -m venv .venv
-   .venv\Scripts\python -m pip install -r requirements.txt
-   ```
-2. Keys (optional). Copy `.env.example` to `.env` and fill `SARVAM_API_KEY` (speech) and
-   `ANTHROPIC_API_KEY` (field extraction). Without them FormBol still runs: answers can be
-   typed, fixtures play, and a rule-based extractor fills fields.
-3. Start the server
-   ```powershell
-   .venv\Scripts\python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
-   ```
-4. Load the extension: Chrome → `chrome://extensions` → Developer mode → **Load unpacked** →
-   choose the `extension` folder. Optionally copy its ID into `FORMBOL_EXTENSION_ID` in `.env`
-   to lock CORS to it, and restart the server.
-5. Open `http://127.0.0.1:8000/portal/caste.html`, click the FormBol toolbar icon to open the
-   side panel, read the consent line, then press **Alt+Shift+M** (or the 🎙 button) to listen
-   and again to stop. The first time, Chrome opens a tab to grant the microphone.
+```
+Chrome side panel (mic / typed answer)
+        │  audio or text
+        ▼
+FastAPI backend on 127.0.0.1:8000
+  1. Speech to text ......... Sarvam Saaras (SARVAM_API_KEY), or Chrome's built-in
+                              recognition in the panel when no key is set
+                              (skipped for typed answers)
+  2. Answer to field values . Claude (ANTHROPIC_API_KEY) or the offline rule-based extractor
+  3. Checks ................. caste/district matching, date/mobile validators, document risks
+        │  field values + risks
+        ▼
+Content script fills the mock e-Mitra page and disables Submit while a risk is open
+```
+
+## About Wispr Flow
+
+FormBol does **not** call the Wispr Flow API. Wispr's API is only offered to organisation
+accounts, so speech-to-text uses **Sarvam** (an Indian speech API with strong Hindi support).
+Adding a Wispr key to `.env` changes nothing.
+
+Live voice works **without any key**: when `SARVAM_API_KEY` is not set, the side panel uses
+Chrome's built-in Hindi speech recognition (needs internet; Chrome sends the audio to Google).
+A Sarvam key (sign up at https://dashboard.sarvam.ai) switches to Sarvam, which is tuned for
+Indian names and code-mixed Hindi.
+
+## Quick start
+
+Needs Python 3.10+ (tested on 3.14) and Google Chrome.
+
+**1. Install**
+
+Windows (PowerShell):
+```powershell
+git clone https://github.com/ashgithub2100/ScalarxWisprFlow
+cd ScalarxWisprFlow
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+macOS / Linux:
+```bash
+git clone https://github.com/ashgithub2100/ScalarxWisprFlow
+cd ScalarxWisprFlow
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+**2. Keys (optional)**
+
+Copy `.env.example` to `.env` and fill in what you have:
+
+| Key | What it turns on | Without it |
+|---|---|---|
+| `SARVAM_API_KEY` | Sarvam speech-to-text and the spoken read-back | Voice still works through Chrome's built-in recognition; read-back shows text |
+| `ANTHROPIC_API_KEY` | Claude reads free-form answers ("पिता का नाम रमेश नहीं, रामेश्वर") | The offline rule-based extractor does it (handles the demo script) |
+
+With **no keys at all** the full demo still works: voice (Chrome recognition), typed answers
+and the 12-step fixture script all go through the same pipeline.
+
+**3. Start the server**
+
+```powershell
+.venv\Scripts\python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+```
+(macOS / Linux: `.venv/bin/python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000`)
+
+Check http://127.0.0.1:8000/health. It shows which speech and extractor are active.
+
+**4. Load the Chrome extension**
+
+`chrome://extensions` → turn on **Developer mode** → **Load unpacked** → choose the `extension`
+folder of this repo.
+
+**5. Try it**
+
+1. Open http://127.0.0.1:8000/portal/caste.html (mock caste certificate form).
+2. Click the FormBol toolbar icon (pin it from the puzzle-piece menu) to open the side panel.
+3. Click **सहमति मिली — शुरू करें** (consent given, start).
+4. Answer the question shown in the panel:
+   - **Voice**: press **Alt+Shift+M** or 🎙, speak in Hindi, press again to stop. The first
+     time, Chrome opens a tab: click **अनुमति दें** to grant the microphone, close it, press 🎙 again.
+     Without a Sarvam key the panel shows what it hears live while you speak.
+   - **Typed**: type the answer in the box (e.g. `सुनीता मेघवाल`) and press भेजें.
+   - **Scripted demo**: open the debug drawer at the bottom and press **play fixture N**
+     for N = 1 to 12.
+
+What to look for in the 12-step script:
+- Step 3 says "पिता का नाम रमेश नहीं, रामेश्वर": only the father's name is corrected.
+- Step 7 says "मेघवाड़": FormBol asks to confirm **मेघवाल** instead of guessing.
+- After step 12 the panel lists missing documents with the reason chain
+  (मेघवाड़ → मेघवाल → SC → पिता का जाति प्रमाण पत्र) and the page's Submit stays disabled
+  until the documents are ticked or the operator overrides with a reason.
+- Typing a field on the page yourself marks it blue: the operator's value always wins over voice.
+- **पर्ची** opens a printable slip for the citizen; **नया नागरिक** wipes the session.
 
 ## Demo without Wi-Fi
 
-- Debug drawer → **play fixture N** runs `data/fixtures/fixtures.json` turn N through the real
-  pipeline (1-12 is the full caste-certificate script: correction beat, caste beat, documents).
-- `REPLAY=record` saves each live turn's transcript and ops; `REPLAY=1` serves only saved turns.
+- `REPLAY=record` in `.env` saves each live turn's transcript and field values;
+  `REPLAY=1` then serves only those saved turns, with no network calls.
+- The fixture script (`data/fixtures/fixtures.json`) never needs the network.
 
 ## Tests
 
@@ -40,22 +120,40 @@ Plan and review decisions: [docs/designs/formbol-live-demo-full-plan.md](docs/de
 .venv\Scripts\python -m pytest -q
 ```
 
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Panel says the server is not running | Start step 3; the extension only talks to `127.0.0.1:8000` |
+| Panel says `SARVAM_API_KEY सेट नहीं — Chrome की आवाज़ पहचान से सुनेगा` | Expected without a key: voice uses Chrome's recognition |
+| `इंटरनेट चाहिए` after speaking | Chrome's recognition is online-only: connect, or type answers / play fixtures |
+| Page does not fill | Use `127.0.0.1:8000/portal/...` or `localhost:8000/portal/...`, then reload the page after loading the extension |
+| Alt+Shift+M does nothing | The side panel must be open; check `chrome://extensions/shortcuts` for a clash |
+| Mic tab never appeared | Click 🎙 once; allow the microphone in the tab that opens, then close it |
+
 ## Layout
 
 | Path | What |
 |---|---|
 | `data/forms.json` | Fields, Hindi questions, document rules, dropdown lists (single source of truth) |
-| `data/caste.json` | **Demo subset, not authoritative** — replace with the official Rajasthan lists |
+| `data/caste.json` | **Demo subset, not authoritative**: replace with the official Rajasthan lists |
 | `backend/rules.py` | Value ownership, option matching, validators, risks, next question |
-| `backend/pipeline.py` | Sarvam STT → Claude (or rules) → ops; timeouts, 6 s turn deadline, replay |
+| `backend/pipeline.py` | Sarvam STT → Claude (or rules) → field values; timeouts, 6 s turn deadline, replay |
 | `backend/app.py` | FastAPI routes, slip page, mock portal hosting |
 | `extension/` | MV3 side panel, background (all backend calls), content-script fill engine, site adapters |
 | `portal/` | Mock e-Mitra pages (demo only) |
 
-## Real portal (PORTAL-1)
+## Privacy
+
+- The server binds to `127.0.0.1` only; sessions live in memory and are wiped on "नया नागरिक"
+  or after 30 minutes idle.
+- Audio is never stored by FormBol. It goes to Sarvam when a key is set, otherwise to Google
+  through Chrome's recognition; the consent line read to the citizen names which one. ID numbers (Aadhaar / Jan Aadhaar) are never filled by voice or read aloud.
+- API keys stay in `.env` on the laptop, never in the extension.
+
+## Real portal (next step)
 
 Add `extension/adapters/real_portal.json` (same shape as `mock_portal.json`, with
 `"block_submit": false`) once an operator gives access, add its id in `background.js`,
 and grant the optional host permission when prompted. An adapter missing any field fails to load.
-Day-1 checks still open: Sarvam accuracy on real voices and the `keyterms` limit, LLM bake-off
-(Opus 5.5 vs Haiku 5.5), the official caste list, and the real form's fields.
+Still open: Sarvam accuracy on real kiosk voices, the official caste list, and the real form's fields.
