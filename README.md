@@ -17,7 +17,9 @@ Chrome side panel (mic / typed answer)
         │  audio or text
         ▼
 FastAPI backend on 127.0.0.1:8000
-  1. Speech to text ......... Sarvam Saaras (SARVAM_API_KEY)        ← skipped for typed answers
+  1. Speech to text ......... Sarvam Saaras (SARVAM_API_KEY), or Chrome's built-in
+                              recognition in the panel when no key is set
+                              (skipped for typed answers)
   2. Answer to field values . Claude (ANTHROPIC_API_KEY) or the offline rule-based extractor
   3. Checks ................. caste/district matching, date/mobile validators, document risks
         │  field values + risks
@@ -29,8 +31,12 @@ Content script fills the mock e-Mitra page and disables Submit while a risk is o
 
 FormBol does **not** call the Wispr Flow API. Wispr's API is only offered to organisation
 accounts, so speech-to-text uses **Sarvam** (an Indian speech API with strong Hindi support).
-Adding a Wispr key to `.env` changes nothing. To try live voice, use a Sarvam key
-(free credits on sign-up at https://dashboard.sarvam.ai).
+Adding a Wispr key to `.env` changes nothing.
+
+Live voice works **without any key**: when `SARVAM_API_KEY` is not set, the side panel uses
+Chrome's built-in Hindi speech recognition (needs internet; Chrome sends the audio to Google).
+A Sarvam key (sign up at https://dashboard.sarvam.ai) switches to Sarvam, which is tuned for
+Indian names and code-mixed Hindi.
 
 ## Quick start
 
@@ -60,11 +66,11 @@ Copy `.env.example` to `.env` and fill in what you have:
 
 | Key | What it turns on | Without it |
 |---|---|---|
-| `SARVAM_API_KEY` | Live Hindi speech (mic button / Alt+Shift+M) and the spoken read-back | Type answers or play the recorded demo script |
+| `SARVAM_API_KEY` | Sarvam speech-to-text and the spoken read-back | Voice still works through Chrome's built-in recognition; read-back shows text |
 | `ANTHROPIC_API_KEY` | Claude reads free-form answers ("पिता का नाम रमेश नहीं, रामेश्वर") | The offline rule-based extractor does it (handles the demo script) |
 
-With **no keys at all** the full demo still works: typed answers and the 12-step fixture
-script go through the same pipeline.
+With **no keys at all** the full demo still works: voice (Chrome recognition), typed answers
+and the 12-step fixture script all go through the same pipeline.
 
 **3. Start the server**
 
@@ -86,8 +92,9 @@ folder of this repo.
 2. Click the FormBol toolbar icon (pin it from the puzzle-piece menu) to open the side panel.
 3. Click **सहमति मिली — शुरू करें** (consent given, start).
 4. Answer the question shown in the panel:
-   - **Voice** (needs `SARVAM_API_KEY`): press **Alt+Shift+M** or 🎙, speak in Hindi, press again
-     to stop. The first time, Chrome opens a tab to grant the microphone.
+   - **Voice**: press **Alt+Shift+M** or 🎙, speak in Hindi, press again to stop. The first
+     time, Chrome opens a tab: click **अनुमति दें** to grant the microphone, close it, press 🎙 again.
+     Without a Sarvam key the panel shows what it hears live while you speak.
    - **Typed**: type the answer in the box (e.g. `सुनीता मेघवाल`) and press भेजें.
    - **Scripted demo**: open the debug drawer at the bottom and press **play fixture N**
      for N = 1 to 12.
@@ -118,7 +125,8 @@ What to look for in the 12-step script:
 | Symptom | Fix |
 |---|---|
 | Panel says the server is not running | Start step 3; the extension only talks to `127.0.0.1:8000` |
-| Panel says `SARVAM_API_KEY सेट नहीं` | Expected without a key: type answers or play fixtures |
+| Panel says `SARVAM_API_KEY सेट नहीं — Chrome की आवाज़ पहचान से सुनेगा` | Expected without a key: voice uses Chrome's recognition |
+| `इंटरनेट चाहिए` after speaking | Chrome's recognition is online-only: connect, or type answers / play fixtures |
 | Page does not fill | Use `127.0.0.1:8000/portal/...` or `localhost:8000/portal/...`, then reload the page after loading the extension |
 | Alt+Shift+M does nothing | The side panel must be open; check `chrome://extensions/shortcuts` for a clash |
 | Mic tab never appeared | Click 🎙 once; allow the microphone in the tab that opens, then close it |
@@ -139,7 +147,8 @@ What to look for in the 12-step script:
 
 - The server binds to `127.0.0.1` only; sessions live in memory and are wiped on "नया नागरिक"
   or after 30 minutes idle.
-- Audio is never stored. ID numbers (Aadhaar / Jan Aadhaar) are never filled by voice or read aloud.
+- Audio is never stored by FormBol. It goes to Sarvam when a key is set, otherwise to Google
+  through Chrome's recognition; the consent line read to the citizen names which one. ID numbers (Aadhaar / Jan Aadhaar) are never filled by voice or read aloud.
 - API keys stay in `.env` on the laptop, never in the extension.
 
 ## Real portal (next step)
