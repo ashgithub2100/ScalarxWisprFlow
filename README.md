@@ -38,7 +38,26 @@ Chrome's built-in Hindi speech recognition (needs internet; Chrome sends the aud
 A Sarvam key (sign up at https://dashboard.sarvam.ai) switches to Sarvam, which is tuned for
 Indian names and code-mixed Hindi.
 
-## Quick start
+## Run with Docker (one command, no keys)
+
+```bash
+git clone https://github.com/ashgithub2100/ScalarxWisprFlow
+cd ScalarxWisprFlow
+docker compose up --build
+```
+
+Open **http://localhost:8000** in Chrome. It shows the web demo: the mock e-Mitra form on the
+left and the FormBol panel on the right, so no extension install is needed.
+
+1. Click **सहमति मिली — शुरू करें** (consent given, start).
+2. Answer by voice (🎙 or Alt+Shift+M), by typing, or open the debug drawer at the bottom of
+   the panel and press **play fixture N** for N = 1 to 12 to run the scripted demo.
+
+No `.env` is needed. Optional keys go in a `.env` next to `docker-compose.yml`
+(copy `.env.example`); without them the app shows which features are off.
+The microphone only works on `localhost` or https, so open it as `localhost`, not by IP.
+
+## Quick start without Docker
 
 Needs Python 3.10+ (tested on 3.14) and Google Chrome.
 
@@ -80,6 +99,8 @@ and the 12-step fixture script all go through the same pipeline.
 (macOS / Linux: `.venv/bin/python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000`)
 
 Check http://127.0.0.1:8000/health. It shows which speech and extractor are active.
+http://127.0.0.1:8000 opens the web demo (same as Docker). Steps 4-5 are the extension
+version, which fills the page in a normal tab the way an operator would use it.
 
 **4. Load the Chrome extension**
 
@@ -142,10 +163,13 @@ What to look for in the 12-step script:
 | `backend/app.py` | FastAPI routes, slip page, mock portal hosting |
 | `extension/` | MV3 side panel, background (all backend calls), content-script fill engine, site adapters |
 | `portal/` | Mock e-Mitra pages (demo only) |
+| `web/` | Web demo at `/`: runs the extension's panel and fill engine in two frames, with a shim for the `chrome.*` APIs |
+| `Dockerfile`, `docker-compose.yml` | One-command start on port 8000; `.github/workflows/docker.yml` checks it on every push |
 
 ## Privacy
 
-- The server binds to `127.0.0.1` only; sessions live in memory and are wiped on "नया नागरिक"
+- Run directly, the server binds to `127.0.0.1` only (in Docker it listens inside the container
+  and is published on port 8000); sessions live in memory and are wiped on "नया नागरिक"
   or after 30 minutes idle.
 - Audio is never stored by FormBol. It goes to Sarvam when a key is set, otherwise to Google
   through Chrome's recognition; the consent line read to the citizen names which one. ID numbers (Aadhaar / Jan Aadhaar) are never filled by voice or read aloud.

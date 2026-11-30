@@ -179,7 +179,8 @@ let engine = "none";   // "sarvam" | "browser" | "none"
 let recog = null;
 
 function pickEngine() {
-  if (health?.stt === "sarvam") engine = "sarvam";
+  if (!window.isSecureContext || !navigator.mediaDevices) engine = "none";   // mic needs https or localhost
+  else if (health?.stt === "sarvam") engine = "sarvam";
   else if (BrowserSR) engine = "browser";
   else engine = "none";
   if (engine === "browser") {
@@ -288,6 +289,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     pickEngine();
     render(res.state);
     if (engine === "browser") setStatus("SARVAM_API_KEY सेट नहीं — Chrome की आवाज़ पहचान से सुनेगा (इंटरनेट चाहिए)।");
+    else if (engine === "none" && !window.isSecureContext) setStatus("माइक सिर्फ़ localhost या https पर चलता है — http://localhost:8000 से खोलें, या जवाब टाइप करें।", true);
     else if (engine === "none") setStatus("SARVAM_API_KEY सेट नहीं — अभी सिर्फ़ टाइप करके या fixture से चलेगा।", true);
   } catch (e) {
     setStatus("FormBol सर्वर नहीं चल रहा (127.0.0.1:8000)। README देखें।", true);

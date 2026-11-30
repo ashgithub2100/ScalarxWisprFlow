@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+.claude
+.gstack
+.pytest_cache
+**/__pycache__
+*.pyc
+brag-output*
+data/fixtures/replay.json
+data/fixtures/*.webm
+data/fixtures/*.wav

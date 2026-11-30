@@ -1,0 +1,31 @@
+name: docker
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  compose-up:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the app exactly as the judges will (no .env, no keys)
+        run: docker compose up -d --build
+      - name: Wait for the server
+        run: |
+          for i in $(seq 1 60); do curl -fs http://localhost:8000/health && exit 0; sleep 2; done
+          docker compose logs; exit 1
+      - name: Main screen and web demo load
+        run: |
+          curl -fsL http://localhost:8000/ | grep -q "FormBolBus.portalLoaded"
+          curl -fs http://localhost:8000/demo/panel | grep -q "/web/shim.js"
+          curl -fs http://localhost:8000/portal/caste.html > /dev/null
+      - name: One typed turn through the pipeline
+        run: |
+          SID=$(curl -fs -X POST http://localhost:8000/session | python3 -c "import sys,json;print(json.load(sys.stdin)['session_id'])")
+          curl -fs -X POST http://localhost:8000/session/$SID/consent > /dev/null
+          curl -fs -X POST http://localhost:8000/session/$SID/fixture/1 | grep -q applicant_name
+      - name: Tests inside the image
+        run: docker compose run --rm formbol python -m pytest -q
+      - if: always()
+        run: docker compose down

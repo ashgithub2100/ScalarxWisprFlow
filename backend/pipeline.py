@@ -118,7 +118,7 @@ class ClaudeExtractor:
 
     def __init__(self, model: str | None = None, effort: str = "low", client=None):
         import anthropic
-        self.model = model or os.environ.get("FORMBOL_LLM_MODEL", "claude-opus-5-5")
+        self.model = model or (os.environ.get("FORMBOL_LLM_MODEL", "").strip() or "claude-opus-5-5")
         self.effort = effort
         self.client = client or anthropic.AsyncAnthropic()
 

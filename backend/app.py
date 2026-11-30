@@ -47,14 +47,19 @@ catalog = load_catalog()
 adapters = load_adapters(catalog)  # fails at startup if an adapter misses a field (STRUCT-1)
 
 
+def _env(name: str, default: str | None = None) -> str | None:
+    """Empty values count as unset (docker-compose passes KEY= for keys you didn't fill)."""
+    return os.environ.get(name, "").strip() or default
+
+
 def _build_pipeline() -> Pipeline:
-    sarvam_key = os.environ.get("SARVAM_API_KEY")
-    stt = SarvamSTT(sarvam_key, model=os.environ.get("FORMBOL_STT_MODEL", "saaras:v4"),
-                    mode=os.environ.get("FORMBOL_STT_MODE", "transcribe")) if sarvam_key else None
-    use_claude = os.environ.get("FORMBOL_EXTRACTOR", "claude" if os.environ.get("ANTHROPIC_API_KEY") else "rules")
-    extractor = ClaudeExtractor(effort=os.environ.get("FORMBOL_LLM_EFFORT", "low")) if use_claude == "claude" else RuleExtractor()
-    tts = SarvamTTS(sarvam_key) if sarvam_key and os.environ.get("FORMBOL_READBACK_TTS", "1") == "1" else None
-    replay_mode = os.environ.get("REPLAY", "0")  # 0 = off, record = save turns, 1 = serve saved turns only
+    sarvam_key = _env("SARVAM_API_KEY")
+    stt = SarvamSTT(sarvam_key, model=_env("FORMBOL_STT_MODEL", "saaras:v4"),
+                    mode=_env("FORMBOL_STT_MODE", "transcribe")) if sarvam_key else None
+    use_claude = _env("FORMBOL_EXTRACTOR", "claude" if _env("ANTHROPIC_API_KEY") else "rules")
+    extractor = ClaudeExtractor(effort=_env("FORMBOL_LLM_EFFORT", "low")) if use_claude == "claude" else RuleExtractor()
+    tts = SarvamTTS(sarvam_key) if sarvam_key and _env("FORMBOL_READBACK_TTS", "1") == "1" else None
+    replay_mode = _env("REPLAY", "0")  # 0 = off, record = save turns, 1 = serve saved turns only
     replay = ReplayStore(DATA_DIR / "fixtures" / "replay.json") if replay_mode in ("1", "record") else None
     return Pipeline(catalog, stt=stt, extractor=extractor, tts=tts, replay=replay, replay_only=replay_mode == "1")
 
@@ -64,7 +69,7 @@ sessions: dict[str, rules.Session] = {}
 locks: dict[str, asyncio.Lock] = {}
 
 app = FastAPI(title="FormBol")
-ext_id = os.environ.get("FORMBOL_EXTENSION_ID")
+ext_id = _env("FORMBOL_EXTENSION_ID")
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=rf"^chrome-extension://{ext_id or '[a-p]{32}'}$",
@@ -72,6 +77,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.mount("/portal", StaticFiles(directory=ROOT / "portal", html=True), name="portal")
+# Web demo (no extension needed): the same side panel and fill engine, run in frames of one page.
+app.mount("/ext", StaticFiles(directory=ROOT / "extension"), name="ext")
+app.mount("/web", StaticFiles(directory=ROOT / "web"), name="web")
 
 
 def _get(session_id: str) -> rules.Session:
@@ -92,7 +100,15 @@ def _state(sess: rules.Session) -> dict:
 
 @app.get("/")
 def root():
-    return RedirectResponse("/portal/caste.html")
+    return RedirectResponse("/web/index.html")
+
+
+@app.get("/demo/panel", response_class=HTMLResponse)
+def demo_panel():
+    """The extension's side panel, with a shim in place of the chrome.* APIs (web demo)."""
+    page = (ROOT / "extension" / "panel.html").read_text(encoding="utf-8")
+    return page.replace('<script src="panel.js"></script>',
+                        '<script src="/web/shim.js"></script><script src="/ext/panel.js"></script>')
 
 
 @app.get("/health")

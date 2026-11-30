@@ -1,0 +1,156 @@
+// Web demo bus: does extension/background.js's job for the two frames of this page
+// (side panel on the right, mock portal on the left). Same messages, same backend calls,
+// but same-origin, so no extension install is needed.
+(() => {
+  const listeners = new Map();   // frame window -> [onMessage listeners]
+  let sid = null;
+  let creating = null;
+  let adapter = null;
+  const portal = () => document.getElementById("portal");
+  const panel = () => document.getElementById("panel");
+
+  try { sid = sessionStorage.getItem("formbol_sid"); } catch (e) { /* storage blocked: session lives in memory */ }
+  function setSid(id) {
+    sid = id;
+    try { sessionStorage.setItem("formbol_sid", id); } catch (e) { /* ignore */ }
+  }
+
+  async function api(path, { method = "GET", json, form } = {}) {
+    const opts = { method };
+    if (json) { opts.headers = { "Content-Type": "application/json" }; opts.body = JSON.stringify(json); }
+    if (form) opts.body = form;
+    const r = await fetch(path, opts);
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(body.detail || `HTTP ${r.status}`), { status: r.status });
+    return body;
+  }
+
+  async function ensureSession() {
+    if (sid) {
+      try { return { sid, state: await api(`/session/${sid}/state`) }; }
+      catch (e) { if (e.status !== 404) throw e; sid = null; }
+    }
+    // panel and portal both ask on load: create one session, not two
+    creating = creating || api("/session", { method: "POST" }).then((st) => { setSid(st.session_id); return st; })
+      .finally(() => { creating = null; });
+    const state = await creating;
+    return { sid: state.session_id, state };
+  }
+
+  async function loadAdapter() {
+    adapter = adapter || await (await fetch("/ext/adapters/mock_portal.json")).json();
+    return adapter;
+  }
+
+  function emit(win, msg) {
+    for (const fn of listeners.get(win) || []) {
+      try { fn(msg, {}, () => {}); } catch (e) { console.error("FormBol web demo", e); }
+    }
+  }
+
+  async function broadcast(state, extra = {}) {
+    emit(panel().contentWindow, { type: "state", state, ...extra });
+    emit(portal().contentWindow, { type: "state", state, adapter: await loadAdapter(), ...extra });
+  }
+
+  function b64ToBlob(b64, mime) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+
+  async function handle(msg) {
+    switch (msg.type) {
+      case "init": {
+        const { state } = await ensureSession();
+        const health = await api("/health").catch(() => null);
+        return { state, health };
+      }
+      case "hello": {   // fill engine loaded in the portal frame
+        const a = await loadAdapter();
+        let { sid: id, state } = await ensureSession();
+        if (msg.form && state.form !== msg.form) {
+          state = await api(`/session/${id}/form`, { method: "POST", json: { form: msg.form } });
+          broadcast(state);
+        }
+        return { adapter: a, state };
+      }
+      case "page_mismatch":
+        emit(panel().contentWindow, { type: "page_mismatch" });
+        return {};
+      case "turn": {
+        const { sid: id } = await ensureSession();
+        const form = new FormData();
+        if (msg.audio_b64) form.append("audio", b64ToBlob(msg.audio_b64, msg.mime), "clip.webm");
+        if (msg.text != null) form.append("text", msg.text);
+        const res = await api(`/session/${id}/turn`, { method: "POST", form });
+        await broadcast(res.state, { turn: res.turn });
+        return res;
+      }
+      case "fixture": {
+        const { sid: id } = await ensureSession();
+        const res = await api(`/session/${id}/fixture/${msg.n}`, { method: "POST" });
+        await broadcast(res.state, { turn: res.turn });
+        return res;
+      }
+      case "action": {   // consent, manual_set, doc, override, readback, new_citizen
+        const { sid: id } = await ensureSession();
+        const res = await api(`/session/${id}/${msg.path}`, { method: msg.method || "POST", json: msg.json });
+        if (msg.path === "new_citizen") setSid(res.session_id);
+        if (res.session_id || res.fields) await broadcast(res);
+        return res;
+      }
+      case "slip_url": {
+        const { sid: id } = await ensureSession();
+        return { url: `${location.origin}/slip/${id}` };
+      }
+      case "open_form": {
+        const a = await loadAdapter();
+        portal().src = `/portal/${a.forms[msg.form].page}`;
+        return {};
+      }
+      default:
+        throw new Error(`unknown message ${msg.type}`);
+    }
+  }
+
+  function hotkey(e) {   // Alt+Shift+M toggles listening, as in the extension
+    if (e.altKey && e.shiftKey && e.code === "KeyM") {
+      e.preventDefault();
+      emit(panel().contentWindow, { type: "toggle-listen" });
+    }
+  }
+
+  // The portal frame is a plain page: inject the shim and the extension's fill engine on every load
+  // (called from the iframe's onload attribute).
+  function portalLoaded() {
+    const win = portal().contentWindow;
+    listeners.delete(win);   // the old page's listeners are gone with it
+    const doc = portal().contentDocument;
+    if (!doc || !doc.location.pathname.startsWith("/portal/")) return;
+    for (const src of ["/web/shim.js", "/ext/content.js"]) {
+      const s = doc.createElement("script");
+      s.src = src;
+      s.async = false;
+      doc.head.appendChild(s);
+    }
+  }
+
+  window.FormBolBus = {
+    send: (msg) => handle(msg).then((res) => ({ ok: true, res }), (err) => ({ ok: false, error: err.message, status: err.status })),
+    listen: (win, fn) => listeners.set(win, [...(listeners.get(win) || []), fn]),
+    hotkey,
+    portalLoaded,
+  };
+
+  document.addEventListener("keydown", hotkey);
+
+  window.addEventListener("DOMContentLoaded", () => {
+    fetch("/health").then((r) => r.json()).then((h) => {
+      const speech = h.stt === "sarvam" ? "Sarvam" : "Chrome built-in (SARVAM_API_KEY not set)";
+      const extract = h.extractor === "rules" ? "offline rules (ANTHROPIC_API_KEY not set)" : "Claude";
+      document.getElementById("engines").textContent = `Speech: ${speech} · Field extraction: ${extract}`;
+    }).catch(() => {});
+  });
+})();

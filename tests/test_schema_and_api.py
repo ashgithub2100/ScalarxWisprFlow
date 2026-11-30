@@ -65,3 +65,23 @@ def test_health_and_options(client):
     h = client.get("/health").json()
     assert h["extractor"] == "rules" and h["stt"] == "not_configured" and h["adapters"] == ["mock_portal"]
     assert any(o["value"] == "MEGHWAL" for o in client.get("/options").json()["caste"])
+
+
+def test_web_demo_serves_without_extension(client):
+    home = client.get("/")
+    assert home.status_code == 200 and "FormBolBus.portalLoaded" in home.text   # / lands on the web demo
+    panel = client.get("/demo/panel").text
+    assert '<script src="/web/shim.js"></script><script src="/ext/panel.js"></script>' in panel
+    for path in ["/web/bus.js", "/web/shim.js", "/ext/panel.js", "/ext/content.js", "/ext/adapters/mock_portal.json"]:
+        assert client.get(path).status_code == 200, path
+
+
+def test_empty_env_values_count_as_unset(monkeypatch):
+    # docker-compose passes KEY= for keys left blank; that must not pick an empty model or extractor
+    for k in ["SARVAM_API_KEY", "ANTHROPIC_API_KEY", "FORMBOL_EXTRACTOR", "FORMBOL_STT_MODEL", "REPLAY"]:
+        monkeypatch.setenv(k, "")
+    import importlib
+    import backend.app as appmod
+    importlib.reload(appmod)
+    h = TestClient(appmod.app).get("/health").json()
+    assert h["stt"] == "not_configured" and h["extractor"] == "rules" and h["replay"] == "off"
