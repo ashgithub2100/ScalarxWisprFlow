@@ -1,0 +1,21 @@
+# Start:  docker compose up --build      then open http://localhost:8000
+# No keys are needed. To enable Sarvam speech or Claude extraction, put the keys in a .env
+# file next to this one (see .env.example); compose reads it, and it is optional.
+services:
+  formbol:
+    build: .
+    image: formbol:latest
+    ports:
+      - "8000:8000"
+    environment:
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      FORMBOL_EXTRACTOR: ${FORMBOL_EXTRACTOR:-}
+      FORMBOL_LLM_MODEL: ${FORMBOL_LLM_MODEL:-}
+      FORMBOL_READBACK_TTS: ${FORMBOL_READBACK_TTS:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
