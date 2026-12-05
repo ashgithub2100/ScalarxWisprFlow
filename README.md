@@ -181,3 +181,7 @@ Add `extension/adapters/real_portal.json` (same shape as `mock_portal.json`, wit
 `"block_submit": false`) once an operator gives access, add its id in `background.js`,
 and grant the optional host permission when prompted. An adapter missing any field fails to load.
 Still open: Sarvam accuracy on real kiosk voices, the official caste list, and the real form's fields.
+
+## License
+
+MIT, see [LICENSE](LICENSE). `data/caste.json` is a demo subset, not an official government list.
