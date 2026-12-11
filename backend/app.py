@@ -359,7 +359,8 @@ def citizen_slip(service: str, have: str = ""):
     docs = "".join(f"<li>{'☑' if d['id'] in have_ids else '☐ <b>अभी नहीं है</b> —'} {html.escape(d['label'])}</li>"
                    for d in svc["documents"])
     src = g.get("source")
-    src_line = f"स्रोत: {html.escape(src['title'])}" if src else html.escape(guidance["always"]["no_source"])
+    src_line = (f"स्रोत: {html.escape(src['title'])} ({html.escape(src['url'])}, {html.escape(src['checked'])} को देखा)"
+                if src else html.escape(guidance["always"]["no_source"]))
     return f"""<!doctype html><html lang="hi"><meta charset="utf-8"><title>FormBol — साथ ले जाएँ</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:640px;margin:24px auto;padding:0 16px}}li{{margin:6px 0}}
 @media print{{button{{display:none}}}}</style>

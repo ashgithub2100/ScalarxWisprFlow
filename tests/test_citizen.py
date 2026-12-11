@@ -27,7 +27,7 @@ def test_need_matches_service(said, service):
 def test_answer_only_says_what_the_files_hold():
     out = citizen.answer(CAT, G, "पेंशन चाहिए", "old_age_pension")
     assert out["documents"] == [d["label"] for d in CAT.services["old_age_pension"]["documents"]]
-    assert all(d in out["say"] for d in out["documents"]) and G["always"]["no_source"] in out["say"]
+    assert all(d in out["say"] for d in out["documents"])
     assert not out["escalate"]
 
 
@@ -78,8 +78,10 @@ def test_llm_need_picks_only_a_listed_service():
 
 
 def test_checklist_names_what_is_missing():
-    out = citizen.checklist(CAT, "old_age_pension", ["aadhaar", "bank_passbook"])
-    assert out["missing"] == ["उम्र का प्रमाण", "आय का प्रमाण"] and "उम्र का प्रमाण" in out["say"]
+    have = ["aadhaar", "jan_aadhaar", "bank_passbook", "photo"]
+    out = citizen.checklist(CAT, "old_age_pension", have)
+    assert out["missing"] == ["आय प्रमाण पत्र", "विकलांगता प्रमाण पत्र (अगर विकलांगता है)"]
+    assert "आय प्रमाण पत्र" in out["say"]
     assert citizen.checklist(CAT, "old_age_pension", [d["id"] for d in CAT.services["old_age_pension"]["documents"]])["missing"] == []
 
 
@@ -90,10 +92,10 @@ def test_long_numbers_never_pass_through():
 
 def test_checklist_and_slip_api(client):
     r = client.post("/citizen/checklist", json={"service": "scholarship", "have": ["aadhaar"]}).json()
-    assert "पिछली कक्षा की अंकतालिका" in r["missing"]
+    assert "राजस्थान का मूल निवास प्रमाण पत्र" in r["missing"]
     assert client.post("/citizen/checklist", json={"service": "nope"}).status_code == 400
     slip = client.get("/citizen/slip", params={"service": "scholarship", "have": "aadhaar"}).text
-    assert "☑ आधार" in slip and "अभी नहीं है" in slip
+    assert "☑ आधार" in slip and "अभी नहीं है" in slip and "myscheme.gov.in" in slip
     heard = client.post("/citizen/ask", data={"text": "पेंशन चाहिए आधार 123456789012"}).json()["heard"]
     assert "123456789012" not in heard
 
@@ -105,3 +107,11 @@ def test_bench_never_picks_the_wrong_service():
     assert r["wrong_service"] == 0              # a miss goes to a person; a wrong guess misleads
     assert r["handed_off_correctly"] == r["should_hand_off"]
     assert r["accuracy"] >= 0.8
+
+
+def test_sourced_services_name_their_source():
+    out = citizen.answer(CAT, G, "पेंशन चाहिए", "old_age_pension")
+    assert out["source"]["url"].startswith("https://www.myscheme.gov.in/")
+    assert "माई स्कीम" in out["say"] and G["always"]["no_source"] not in out["say"]
+    # services still without an official page say so out loud
+    assert G["always"]["no_source"] in citizen.answer(CAT, G, "जाति प्रमाण पत्र", "caste_certificate")["say"]

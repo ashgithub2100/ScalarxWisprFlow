@@ -158,7 +158,7 @@ What to look for in the 12-step script:
 | Path | What |
 |---|---|
 | `data/forms.json` | Fields, Hindi questions, document rules, dropdown lists (single source of truth) |
-| `data/guidance.json` | **Demo text, not official**: citizen-mode steps and documents per service |
+| `data/guidance.json` | Citizen-mode steps and sources per service (3 of 5 still demo text) |
 | `data/caste.json` | **Demo subset, not authoritative**: replace with the official Rajasthan lists |
 | `backend/rules.py` | Value ownership, option matching, validators, risks, next question |
 | `backend/pipeline.py` | Sarvam STT → Claude (or rules) → field values; timeouts, 6 s turn deadline, replay |
@@ -228,8 +228,10 @@ A page the citizen can talk to at the kiosk, before the operator starts a form:
 - **Hand-off.** After two misses (need not understood, or voice not heard) it shows "संचालक से बात करें".
 - **No numbers kept.** Any run of 8+ digits in what the citizen says is masked before matching.
 
-`data/guidance.json` is **demo text, not official**: replace the steps and documents with the
-department's own and fill each `source` before using it with citizens.
+Sources so far: the old age pension and scholarship document lists come from the government's
+myScheme pages (Mukhyamantri Vriddhjan Samman Pension Yojana, Chief Minister Higher Education
+Scholarship Scheme), checked Dec 11, 2026 and translated to Hindi by the team. Caste, income and
+domicile certificates are still **demo text**: FormBol says so out loud until a department page is added.
 
 **Test bench:** `python -m backend.bench` runs the phrases in `data/bench/citizen_needs.json`
 (Hindi, Hinglish, Rajasthani-style, and needs FormBol should hand to a person) and prints accuracy

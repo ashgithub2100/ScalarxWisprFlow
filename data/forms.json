@@ -59,21 +59,28 @@
       "title": "वृद्धावस्था पेंशन",
       "match": ["वृद्धावस्था", "old age pension"],
       "documents": [
-        {"id": "aadhaar", "label": "आधार / जन आधार"},
-        {"id": "age_proof", "label": "उम्र का प्रमाण"},
-        {"id": "bank_passbook", "label": "बैंक पासबुक"},
-        {"id": "income_proof", "label": "आय का प्रमाण"}
+        {"id": "aadhaar", "label": "आधार कार्ड की कॉपी"},
+        {"id": "jan_aadhaar", "label": "जन आधार / भामाशाह कार्ड की कॉपी"},
+        {"id": "bank_passbook", "label": "बैंक पासबुक के पहले पेज की कॉपी"},
+        {"id": "photo", "label": "पासपोर्ट साइज़ फ़ोटो"},
+        {"id": "income_certificate_doc", "label": "आय प्रमाण पत्र"},
+        {"id": "disability_certificate", "label": "विकलांगता प्रमाण पत्र (अगर विकलांगता है)"}
       ]
     },
     "scholarship": {
       "title": "छात्रवृत्ति",
       "match": ["छात्रवृत्ति", "scholarship"],
       "documents": [
-        {"id": "aadhaar", "label": "आधार / जन आधार"},
-        {"id": "marksheet", "label": "पिछली कक्षा की अंकतालिका"},
-        {"id": "fee_receipt", "label": "फीस की रसीद"},
+        {"id": "aadhaar", "label": "आधार नंबर या आधार पंजीकरण नंबर"},
+        {"id": "photo", "label": "पासपोर्ट साइज़ फ़ोटो"},
+        {"id": "jan_aadhaar", "label": "जन आधार आईडी या पंजीकरण नंबर वाली रसीद"},
+        {"id": "domicile_doc", "label": "राजस्थान का मूल निवास प्रमाण पत्र"},
+        {"id": "age_proof", "label": "उम्र का प्रमाण"},
+        {"id": "marksheet", "label": "शैक्षणिक योग्यता के प्रमाण पत्र"},
+        {"id": "residence_proof", "label": "निवास का प्रमाण"},
         {"id": "income_certificate_doc", "label": "आय प्रमाण पत्र"},
-        {"id": "bank_passbook", "label": "बैंक पासबुक"}
+        {"id": "disability_certificate", "label": "विकलांगता प्रमाण पत्र (विकलांग छात्र के लिए, मेडिकल बोर्ड का)"},
+        {"id": "bank_passbook", "label": "बैंक पासबुक / खाते का विवरण"}
       ]
     }
   },

@@ -1,5 +1,5 @@
 {
-  "_note": "Citizen mode: what FormBol may say to a citizen about each service, and nothing else. Steps here are general counter steps, not eligibility rules. DEMO: no entry has an official source yet. Add one ({\"title\", \"url\", \"checked\"}) only after reading the department's own page, then FormBol names it when it speaks.",
+  "_note": "Citizen mode: what FormBol may say to a citizen about each service, and nothing else. Steps here are general counter steps, not eligibility rules. Entries with source null are DEMO text. Old age pension and scholarship documents come from myScheme (checked Dec 11, 2026; labels translated to Hindi by the team). Add one ({\"title\", \"url\", \"checked\"}) only after reading the department's own page, then FormBol names it when it speaks.",
   "always": {
     "unsure": "इसकी पक्की जानकारी मेरे पास नहीं है। ई-मित्र संचालक या विभाग से पूछिए।",
     "unknown_need": "माफ़ कीजिए, यह काम मैं अभी नहीं समझ पाया। ई-मित्र संचालक आपकी मदद करेंगे।",
@@ -23,13 +23,13 @@
     },
     "old_age_pension": {
       "need": ["वृद्धावस्था", "बुढ़ापा पेंशन", "बुढ़ापे की पेंशन", "बुजुर्ग पेंशन", "old age pension", "पेंशन"],
-      "steps": ["नज़दीकी ई-मित्र केंद्र पर जाइए।", "संचालक पेंशन का ऑनलाइन आवेदन भरेंगे।", "आवेदन के बाद रसीद लीजिए, उस पर आवेदन संख्या होती है।"],
-      "source": null
+      "steps": ["नज़दीकी ई-मित्र केंद्र पर जाइए।", "संचालक एसएसओ पोर्टल पर पेंशन का आवेदन भरेंगे, इसमें आधार से पहचान होती है।", "आवेदन के बाद रसीद लीजिए, उस पर आवेदन संख्या होती है।"],
+      "source": {"title": "भारत सरकार के माई स्कीम पोर्टल पर मुख्यमंत्री वृद्धजन सम्मान पेंशन योजना का पेज", "url": "https://www.myscheme.gov.in/schemes/mvspy", "checked": "2026-12-11"}
     },
     "scholarship": {
       "need": ["छात्रवृत्ति", "वजीफा", "स्कॉलरशिप", "scholarship"],
       "steps": ["नज़दीकी ई-मित्र केंद्र पर जाइए।", "संचालक छात्रवृत्ति का ऑनलाइन आवेदन भरेंगे।", "आवेदन के बाद रसीद लीजिए, उस पर आवेदन संख्या होती है।"],
-      "source": null
+      "source": {"title": "भारत सरकार के माई स्कीम पोर्टल पर मुख्यमंत्री उच्च शिक्षा छात्रवृत्ति योजना का पेज", "url": "https://www.myscheme.gov.in/schemes/cmhess", "checked": "2026-12-11"}
     }
   }
 }
