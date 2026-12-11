@@ -322,6 +322,7 @@ async def citizen_ask(audio: UploadFile | None = File(None), text: str | None = 
             return {"heard": "", "say": "कृपया दोबारा बोलिए।", "retry": True, "audio": None}
         finally:
             del data  # clips are not kept
+    text = citizen.mask_numbers(text)
     sid = citizen.match_need(catalog, guidance, text)
     if not sid and hasattr(pipeline.extractor, "need"):
         sid = await pipeline.extractor.need(text, {k: catalog.services[k]["title"] for k in guidance["services"]
@@ -330,6 +331,41 @@ async def citizen_ask(audio: UploadFile | None = File(None), text: str | None = 
     out["heard"] = text
     out["audio"] = await pipeline.tts.speak(out["say"]) if pipeline.tts else None
     return out
+
+
+class CitizenChecklist(BaseModel):
+    service: str
+    have: list[str] = []
+
+
+@app.post("/citizen/checklist")
+async def citizen_checklist(body: CitizenChecklist):
+    """Missing-document check before the visit: what the citizen still has to bring."""
+    if body.service not in guidance["services"] or body.service not in catalog.services:
+        raise HTTPException(400, "unknown service")
+    out = citizen.checklist(catalog, body.service, body.have)
+    out["audio"] = await pipeline.tts.speak(out["say"]) if pipeline.tts else None
+    return out
+
+
+@app.get("/citizen/slip", response_class=HTMLResponse)
+def citizen_slip(service: str, have: str = ""):
+    """Take-home checklist to print or photograph."""
+    if service not in guidance["services"] or service not in catalog.services:
+        raise HTTPException(404, "unknown service")
+    svc, g = catalog.services[service], guidance["services"][service]
+    have_ids = set(have.split(","))
+    steps = "".join(f"<li>{html.escape(s)}</li>" for s in g["steps"])
+    docs = "".join(f"<li>{'☑' if d['id'] in have_ids else '☐ <b>अभी नहीं है</b> —'} {html.escape(d['label'])}</li>"
+                   for d in svc["documents"])
+    src = g.get("source")
+    src_line = f"स्रोत: {html.escape(src['title'])}" if src else html.escape(guidance["always"]["no_source"])
+    return f"""<!doctype html><html lang="hi"><meta charset="utf-8"><title>FormBol — साथ ले जाएँ</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:640px;margin:24px auto;padding:0 16px}}li{{margin:6px 0}}
+@media print{{button{{display:none}}}}</style>
+<h1>{html.escape(svc['title'])}</h1><h2>क्या करना है</h2><ol>{steps}</ol>
+<h2>दस्तावेज़ साथ लाएँ</h2><ul>{docs}</ul><p>{src_line}</p>
+<p>इस पर्ची पर आपका नाम या कोई नंबर नहीं है।</p><button onclick="print()">प्रिंट करें</button></html>"""
 
 
 @app.get("/citizen")

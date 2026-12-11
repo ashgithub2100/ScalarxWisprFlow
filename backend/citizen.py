@@ -51,4 +51,23 @@ def answer(catalog: Catalog, guidance: dict, text: str, service_id: str | None) 
     if unsure:
         parts.insert(0, always["unsure"])
     return {"service": service_id, "title": svc["title"], "say": " ".join(parts), "steps": g["steps"],
-            "documents": docs, "source": src, "escalate": unsure}
+            "documents": docs, "document_ids": [d["id"] for d in svc["documents"]], "source": src, "escalate": unsure}
+
+
+def checklist(catalog: Catalog, service_id: str, have: list[str]) -> dict:
+    """The citizen ticked what they already have; say what is still missing."""
+    docs = catalog.services[service_id]["documents"]
+    missing = [d for d in docs if d["id"] not in have]
+    say = ("आपके पास सब दस्तावेज़ हैं, ई-मित्र केंद्र पर साथ लेकर जाइए।" if not missing else
+           "ये दस्तावेज़ अभी आपके पास नहीं हैं: " + ", ".join(d["label"] for d in missing) + "। इन्हें लेकर ही जाइए।")
+    return {"service": service_id, "missing": [d["label"] for d in missing],
+            "have": [d["label"] for d in docs if d["id"] in have], "say": say}
+
+
+_DIGITS = re.compile(r"(?:\d[\s-]?){8,}|(?:[०-९][\s-]?){8,}")
+
+
+def mask_numbers(text: str) -> str:
+    """Citizen mode never needs an ID or account number: long digit runs are hidden before
+    anything is shown, matched or sent on."""
+    return _DIGITS.sub("••••", text or "")

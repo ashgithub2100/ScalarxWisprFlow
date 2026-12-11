@@ -31,21 +31,24 @@
   <button id="talk">🎙 बोलिए</button>
   <form id="typed"><input id="text" placeholder="या यहाँ लिखिए" autocomplete="off"><button>पूछें</button></form>
   <p id="heard"></p>
+  <div id="handoff" class="hidden">कृपया ई-मित्र संचालक से बात करें।</div>
   <section id="reply" class="hidden">
     <h2 id="title"></h2>
     <p id="say"></p>
     <div id="lists">
       <strong>क्या करना है</strong><ol id="steps"></ol>
-      <strong>दस्तावेज़ साथ लाइए</strong><ul id="docs"></ul>
+      <strong>दस्तावेज़ साथ लाइए</strong> <span class="note">(जो आपके पास है, उस पर निशान लगाइए)</span><ul id="docs"></ul>
+      <p><button id="check">✔ क्या कमी है?</button> <a id="slip" target="_blank">🖨 साथ ले जाने की पर्ची</a></p>
       <p id="source"></p>
     </div>
-    <div id="handoff" class="hidden">कृपया ई-मित्र संचालक से बात करें।</div>
     <p><button id="again">🔊 फिर से सुनें</button></p>
   </section>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-let health = {}, last = null, rec = null, chunks = [];
+let health = {}, last = null, rec = null, chunks = [], failures = 0;
+const have = () => [...document.querySelectorAll("#docs input:checked")].map((b) => b.value);
+function slipLink() { if (last?.service) $("slip").href = `/citizen/slip?service=${last.service}&have=${have().join(",")}`; }
 const BrowserSR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 fetch("/health").then((r) => r.json()).then((h) => { health = h; });
@@ -67,17 +70,25 @@ function show(res) {
   $("lists").classList.toggle("hidden", !res.service);
   $("steps").innerHTML = ""; $("docs").innerHTML = "";
   for (const s of res.steps || []) $("steps").insertAdjacentHTML("beforeend", "<li></li>"), $("steps").lastChild.textContent = s;
-  for (const d of res.documents || []) $("docs").insertAdjacentHTML("beforeend", "<li></li>"), $("docs").lastChild.textContent = d;
+  (res.documents || []).forEach((d, i) => {
+    const li = document.createElement("li"), box = document.createElement("input");
+    box.type = "checkbox"; box.value = res.document_ids[i]; box.onchange = slipLink;
+    li.append(box, " " + d); $("docs").appendChild(li);
+  });
+  slipLink();
   $("source").textContent = res.source ? "स्रोत: " + res.source.title : "यह सूची अभी जाँची नहीं गई है (डेमो)।";
-  $("handoff").classList.toggle("hidden", !res.escalate);
+  failures = res.service ? 0 : failures + 1;     // safe failure: twice not understood -> a person
+  $("handoff").classList.toggle("hidden", !(res.escalate || failures >= 2));
   speak(res);
 }
 
 async function ask(body) {
   $("heard").textContent = "…";
-  const r = await fetch("/citizen/ask", { method: "POST", body });
-  if (!r.ok) { $("heard").textContent = "माफ़ कीजिए, अभी जवाब नहीं मिला। संचालक से बात करें।"; return; }
-  show(await r.json());
+  const r = await fetch("/citizen/ask", { method: "POST", body }).catch(() => null);
+  if (!r || !r.ok) { $("heard").textContent = "माफ़ कीजिए, अभी जवाब नहीं मिला। संचालक से बात करें।"; return; }
+  const res = await r.json();
+  if (res.retry) { failures++; $("heard").textContent = res.say; $("handoff").classList.toggle("hidden", failures < 2); speak(res); return; }
+  show(res);
 }
 
 $("typed").onsubmit = (e) => {
@@ -87,6 +98,11 @@ $("typed").onsubmit = (e) => {
   const f = new FormData(); f.append("text", t); ask(f);
 };
 $("again").onclick = () => last && speak(last);
+$("check").onclick = async () => {
+  const r = await fetch("/citizen/checklist", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ service: last.service, have: have() }) });
+  if (r.ok) { const res = await r.json(); $("say").textContent = res.say; speak(res); }
+};
 
 $("talk").onclick = async () => {
   if (rec) return rec.stop();

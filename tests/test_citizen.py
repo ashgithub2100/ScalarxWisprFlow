@@ -75,3 +75,33 @@ def test_llm_need_picks_only_a_listed_service():
     assert asyncio.run(ext('{"service": "none"}').need("खेत का झगड़ा", services)) is None
     assert asyncio.run(ext('{"service": "hack"}').need("x", services)) is None
     assert asyncio.run(ext('not json').need("x", services)) is None
+
+
+def test_checklist_names_what_is_missing():
+    out = citizen.checklist(CAT, "old_age_pension", ["aadhaar", "bank_passbook"])
+    assert out["missing"] == ["उम्र का प्रमाण", "आय का प्रमाण"] and "उम्र का प्रमाण" in out["say"]
+    assert citizen.checklist(CAT, "old_age_pension", [d["id"] for d in CAT.services["old_age_pension"]["documents"]])["missing"] == []
+
+
+def test_long_numbers_never_pass_through():
+    assert citizen.mask_numbers("मेरा आधार 1234 5678 9012 है") == "मेरा आधार ••••है"
+    assert citizen.mask_numbers("उम्र 66 साल") == "उम्र 66 साल"
+
+
+def test_checklist_and_slip_api(client):
+    r = client.post("/citizen/checklist", json={"service": "scholarship", "have": ["aadhaar"]}).json()
+    assert "पिछली कक्षा की अंकतालिका" in r["missing"]
+    assert client.post("/citizen/checklist", json={"service": "nope"}).status_code == 400
+    slip = client.get("/citizen/slip", params={"service": "scholarship", "have": "aadhaar"}).text
+    assert "☑ आधार" in slip and "अभी नहीं है" in slip
+    heard = client.post("/citizen/ask", data={"text": "पेंशन चाहिए आधार 123456789012"}).json()["heard"]
+    assert "123456789012" not in heard
+
+
+def test_bench_never_picks_the_wrong_service():
+    import asyncio
+    from backend import bench
+    r = asyncio.run(bench.run())
+    assert r["wrong_service"] == 0              # a miss goes to a person; a wrong guess misleads
+    assert r["handed_off_correctly"] == r["should_hand_off"]
+    assert r["accuracy"] >= 0.8

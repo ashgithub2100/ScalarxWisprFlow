@@ -158,10 +158,13 @@ What to look for in the 12-step script:
 | Path | What |
 |---|---|
 | `data/forms.json` | Fields, Hindi questions, document rules, dropdown lists (single source of truth) |
+| `data/guidance.json` | **Demo text, not official**: citizen-mode steps and documents per service |
 | `data/caste.json` | **Demo subset, not authoritative**: replace with the official Rajasthan lists |
 | `backend/rules.py` | Value ownership, option matching, validators, risks, next question |
 | `backend/pipeline.py` | Sarvam STT → Claude (or rules) → field values; timeouts, 6 s turn deadline, replay |
 | `backend/app.py` | FastAPI routes, slip page, mock portal hosting |
+| `backend/citizen.py` | Citizen mode: need matching, spoken steps, missing-document check, number masking |
+| `backend/bench.py` | Citizen-mode test bench (`data/bench/`) |
 | `backend/scan.py` | Page mode: turns the fields read off any form page into questions FormBol can ask and fill |
 | `extension/` | MV3 side panel, background (all backend calls), content-script fill engine, site adapters |
 | `portal/` | Mock pages (demo only): caste and income (hand-mapped), domicile, old age pension and scholarship (page mode) |
@@ -202,6 +205,39 @@ generated ids, English labels with coded values, placeholder-only fields).
 On a real portal: sign in yourself as usual, open the application form, then press 📄.
 Real portals have not been tested yet. Still open: Sarvam accuracy on real kiosk voices,
 the official caste list, and each real portal's quirks.
+
+## Several fields in one answer
+
+The operator (or citizen) can say several fields at once, and correct one on the way:
+"नाम सुनीता है, पिता का नाम रमेश नहीं, रामेश्वर है, मोबाइल 9876543210 और गाँव खेड़ापा".
+Each field named is filled; "X नहीं, Y" replaces the value. Every value still goes through the
+same checks (mobile digits, dropdown values, date format), and typing in a box always wins.
+ID numbers are still never taken by voice.
+
+## Citizen mode (`/citizen`)
+
+A page the citizen can talk to at the kiosk, before the operator starts a form:
+
+- **Ask by voice or text** what they need ("बुढ़ापे की पेंशन चाहिए"). FormBol answers out loud:
+  the counter steps and the documents to bring (Sarvam voice when a key is set, otherwise the browser's Hindi voice).
+- **Source or refusal.** Each service in `data/guidance.json` has a `source` field. While it is empty,
+  FormBol says the list has not been checked and to confirm with the operator. Questions about
+  amounts, deadlines, eligibility or status always get "इसकी पक्की जानकारी मेरे पास नहीं है".
+- **What's missing.** The citizen ticks the documents they have; FormBol says what is still missing
+  and prints a take-home slip with no name or number on it.
+- **Hand-off.** After two misses (need not understood, or voice not heard) it shows "संचालक से बात करें".
+- **No numbers kept.** Any run of 8+ digits in what the citizen says is masked before matching.
+
+`data/guidance.json` is **demo text, not official**: replace the steps and documents with the
+department's own and fill each `source` before using it with citizens.
+
+**Test bench:** `python -m backend.bench` runs the phrases in `data/bench/citizen_needs.json`
+(Hindi, Hinglish, Rajasthani-style, and needs FormBol should hand to a person) and prints accuracy
+and misses; add `--llm` to include Claude's fallback. The test suite fails if any phrase is matched
+to the wrong service. The phrases were written by the team: add real ones heard at the counter.
+
+**Page reader check:** `web/reader-test.html` runs the extension's page reader on the three page-mode
+mock forms in any browser and shows a pass/fail table.
 
 ## License
 
