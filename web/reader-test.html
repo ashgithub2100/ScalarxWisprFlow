@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FormBol page reader: browser check</title>
+<style>
+  body { font-family: system-ui, "Noto Sans Devanagari", sans-serif; margin: 12px; }
+  iframe { width: 100%; height: 420px; border: 1px solid #ccc; }
+  table { border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  td, th { border: 1px solid #ddd; padding: 3px 6px; text-align: left; }
+  .pass { color: #166534; } .fail { color: #b91c1c; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>FormBol page reader: browser check</h1>
+<p>Runs the extension's own content script (extension/content.js) on each practice form in a real browser,
+reads the form, fills it with test answers, and checks what landed on the page. No backend: the answers
+stand in for what the server would send. Nothing is submitted.</p>
+<p><button id="run">Run all three forms</button></p>
+<p id="result">not run</p>
+<iframe id="f" title="practice form"></iframe>
+<div id="out"></div>
+<script>
+const FORMS = ["domicile.html", "pension.html", "scholarship.html"];
+const LISTS = {   // the local server gives the mock pages these lists; a static host can't
+  district: [["JODHPUR", "जोधपुर"], ["JAIPUR", "जयपुर"]],
+  tehsil: [["OSIAN", "ओसियां"], ["PHALODI", "फलोदी"]],
+};
+const ANSWERS = [   // label pattern -> test answer (text) or option label pattern (select/radio)
+  [/student|applicant|आवेदक/i, "सुनीता"], [/father|पिता/i, "रामेश्वर"], [/mother|माता/i, "कमला"],
+  [/gender|लिंग/i, /महिला|female/i], [/birth|जन्म/i, "05/03/1960"], [/district|जिला/i, /जोधपुर|jodhpur/i],
+  [/tehsil|तहसील/i, /ओसियां/], [/village|ग्राम/i, "खेड़ापा"], [/address|पता/i, "मकान 12, खेड़ापा"],
+  [/pin/i, "342001"], [/years|वर्षों/i, "40"], [/mobile|मोबाइल/i, "9876543210"], [/mail/i, "sunita@gmail.com"],
+  [/^age/i, "66"], [/marital/i, /widow/i], [/income|आय/i, "48000"], [/category/i, /^SC$/],
+  [/institut/i, "राजकीय महाविद्यालय"], [/course/i, /B\.A\./], [/marks/i, "72"],
+];
+const OPERATOR = /aadha?ar|आधार|account|ifsc|bank|बैंक/i;   // never filled by FormBol
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const frame = document.getElementById("f");
+
+function load(src) { return new Promise((r) => { frame.onload = r; frame.src = src; }); }
+function inject(win, src) {
+  return new Promise((ok, bad) => { const s = win.document.createElement("script");
+    s.src = src; s.onload = ok; s.onerror = bad; win.document.head.appendChild(s); });
+}
+
+async function runForm(name) {
+  await load("../portal/" + name);
+  const win = frame.contentWindow, doc = win.document;
+  await sleep(300);
+  for (const sel of doc.querySelectorAll("select[data-list]")) {
+    if (sel.options.length > 1) continue;
+    sel.innerHTML = '<option value="">-- चुनें --</option>' +
+      (LISTS[sel.dataset.list] || []).map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+  }
+  let listener = null; const sent = [];
+  win.chrome = { runtime: { sendMessage: async (m) => { sent.push(m); return { ok: false }; },
+                            onMessage: { addListener: (f) => (listener = f) } } };
+  await inject(win, "../extension/content.js").catch(() => inject(win, "/ext/content.js"));
+  await sleep(100);
+  const scanned = await new Promise((r) => listener({ type: "scan" }, {}, r));
+  const map = {}, fields = {}, expect = [];
+  scanned.fields.forEach((f, i) => {
+    const fid = "f" + i, manual = OPERATOR.test(f.label);
+    map[fid] = { selector: f.selector, type: f.type === "radio" ? "radio" : f.type === "select" ? "select" : "text", manual_only: manual };
+    const a = ANSWERS.find(([re]) => re.test(f.label));
+    let value = null;
+    if (a && !manual) {
+      value = a[1] instanceof RegExp ? (f.options.find((o) => a[1].test(o.label)) || {}).value : a[1];
+      if (value) fields[fid] = { value, ok: true };
+    }
+    expect.push({ fid, f, manual, value });
+  });
+  listener({ type: "state", state: { form: "page", fields, risks: [], page: { url: win.location.href, map } } }, {}, () => {});
+  await sleep(1500);
+  let pass = 0;
+  const rows = expect.map(({ f, manual, value }) => {
+    const els = [...doc.querySelectorAll(f.selector)];
+    const got = f.type === "radio" ? (els.find((e) => e.checked) || {}).value || "" : (els[0] || {}).value || "";
+    let want = manual ? "" : value || "";
+    if (els[0] && els[0].type === "date" && /^(\d\d)\/(\d\d)\/(\d{4})$/.test(want)) want = want.replace(/^(\d\d)\/(\d\d)\/(\d{4})$/, "$3-$2-$1");
+    const ok = got === want; if (ok) pass++;
+    return `<tr><td>${f.label}</td><td>${f.type}</td><td>${manual ? "operator" : "voice"}</td><td>${want}</td><td>${got}</td><td class="${ok ? "pass" : "fail"}">${ok ? "ok" : "FAIL"}</td></tr>`;
+  });
+  const submitted = doc.getElementById("submitMsg") && !doc.getElementById("submitMsg").hidden;
+  const tickedBoxes = [...doc.querySelectorAll('input[type="checkbox"]')].filter((c) => c.checked).length;
+  const skippedCaptcha = !scanned.fields.some((f) => /captcha|कैप्चा/i.test(f.label));
+  return { name, pass, total: expect.length, safe: !submitted && !tickedBoxes && skippedCaptcha,
+    html: `<h3>${name}: ${pass}/${expect.length} fields right; submit untouched: ${!submitted}; boxes ticked: ${tickedBoxes}; captcha skipped: ${skippedCaptcha}</h3>
+      <table><tr><th>label read</th><th>type</th><th>who fills</th><th>expected</th><th>on page</th><th></th></tr>${rows.join("")}</table>` };
+}
+
+document.getElementById("run").onclick = async () => {
+  const out = document.getElementById("out"); out.innerHTML = "";
+  const results = [];
+  for (const name of FORMS) {
+    try { const r = await runForm(name); results.push(r); out.insertAdjacentHTML("beforeend", r.html); }
+    catch (e) { results.push({ name, pass: 0, total: 1, safe: false }); out.insertAdjacentHTML("beforeend", `<h3 class="fail">${name}: ${e}</h3>`); }
+  }
+  document.getElementById("result").textContent = results.map((r) =>
+    `${r.name} ${r.pass}/${r.total}${r.safe ? "" : " UNSAFE"}`).join(" | ") + " | " + navigator.userAgent.match(/Chrome\/[\d.]+/)?.[0];
+};
+</script>
+</body>
+</html>
