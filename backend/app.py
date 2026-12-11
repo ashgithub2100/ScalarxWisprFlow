@@ -15,11 +15,12 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import citizen, rules, scan
+from . import citizen, licence, rules, scan
 from .pipeline import (STT_TIMEOUT_S, ClaudeExtractor, Pipeline, ReplayStore, RuleExtractor, SarvamSTT, SarvamTTS, StageError,
                        build_readback, load_fixtures)
 from .schema import DATA_DIR, ROOT, load_adapters, load_catalog
@@ -71,6 +72,22 @@ locks: dict[str, asyncio.Lock] = {}
 
 app = FastAPI(title="FormBol")
 ext_id = _env("FORMBOL_EXTENSION_ID")
+
+# Hosted server for paying e-Mitra shops: every call that costs money (voice, Claude, spoken replies)
+# needs an active licence key. Off when FORMBOL_LICENCES is unset (one laptop running its own server).
+licences = licence.Licences(Path(_env("FORMBOL_LICENCES"))) if _env("FORMBOL_LICENCES") else None
+PAID_PATHS = ("/session", "/citizen/ask", "/citizen/checklist")
+
+
+@app.middleware("http")
+async def require_licence(request: Request, call_next):
+    if licences and request.method != "OPTIONS" and request.url.path.startswith(PAID_PATHS):
+        reason = licences.check(request.headers.get("x-formbol-key"), request.headers.get("x-formbol-device"))
+        if reason:
+            return JSONResponse({"detail": reason, "licence": True}, status_code=402)
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=rf"^chrome-extension://{ext_id or '[a-p]{32}'}$",
@@ -123,7 +140,8 @@ def health():
             "extractor": pipeline.extractor.name,
             "readback_tts": bool(pipeline.tts),
             "replay": "serve" if pipeline.replay_only else ("record" if pipeline.replay else "off"),
-            "adapters": list(adapters)}
+            "adapters": list(adapters),
+            "licence": bool(licences)}
 
 
 @app.get("/options")

@@ -296,6 +296,25 @@ $("btnFixture").onclick = async () => {
   finally { busy = false; }
 };
 
+// ⚙ settings: a hosted FormBol server and the shop's licence key (only in the real extension)
+if (chrome.storage?.local) {
+  $("settings").classList.remove("hidden");
+  chrome.storage.local.get(["server", "licenceKey"]).then(({ server, licenceKey }) => {
+    $("setServer").value = server || "";
+    $("setKey").value = licenceKey || "";
+  });
+  $("btnSaveSettings").onclick = async () => {
+    let server = $("setServer").value.trim().replace(/\/+$/, "");
+    if (server && !/^https:\/\//.test(server)) return setStatus("सर्वर का पता https:// से शुरू होना चाहिए।", true);
+    if (server) {
+      const ok = await chrome.permissions.request({ origins: [server + "/*"] }).catch(() => false);
+      if (!ok) return setStatus("इस सर्वर से बात करने की अनुमति चाहिए।", true);
+    }
+    await chrome.storage.local.set({ server, licenceKey: $("setKey").value.trim() });
+    setStatus("सेव हो गया — पैनल दोबारा खोलें।");
+  };
+}
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === "state") render(msg.state, msg.turn);
   if (msg.type === "page_mismatch") {
@@ -321,6 +340,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     else if (engine === "none" && !window.isSecureContext) setStatus("माइक सिर्फ़ localhost या https पर चलता है — http://localhost:8000 से खोलें, या जवाब टाइप करें।", true);
     else if (engine === "none") setStatus("SARVAM_API_KEY सेट नहीं — अभी सिर्फ़ टाइप करके या fixture से चलेगा।", true);
   } catch (e) {
-    setStatus("FormBol सर्वर नहीं चल रहा (127.0.0.1:8000)। README देखें।", true);
+    // a licence problem comes back as its own Hindi reason; anything else means the server is unreachable
+    setStatus(/fetch|HTTP/i.test(e.message) ? "FormBol सर्वर नहीं चल रहा (127.0.0.1:8000)। README देखें।" : e.message, true);
   }
 })();

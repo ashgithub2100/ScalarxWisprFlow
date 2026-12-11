@@ -2,7 +2,23 @@
 // Side panel and content scripts send messages here; every state change is
 // broadcast to the panel and to open portal tabs, so refill works even while
 // the side panel is closed.
-const BACKEND = "http://127.0.0.1:8000";
+const LOCAL = "http://127.0.0.1:8000";
+let BACKEND = LOCAL;   // a hosted FormBol server can be set in the panel's ⚙ settings
+let headers = {};      // licence key and this computer's id, sent with every call
+
+async function loadSettings() {
+  let { server, licenceKey, deviceId } = await chrome.storage.local.get(["server", "licenceKey", "deviceId"]);
+  if (!deviceId) { deviceId = crypto.randomUUID(); await chrome.storage.local.set({ deviceId }); }
+  BACKEND = server || LOCAL;
+  headers = licenceKey ? { "X-FormBol-Key": licenceKey, "X-FormBol-Device": deviceId } : {};
+}
+const settingsReady = loadSettings();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && (changes.server || changes.licenceKey)) {
+    loadSettings();
+    chrome.storage.session.remove("sid");   // sessions live on one server
+  }
+});
 let adapters = null;
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
@@ -34,12 +50,13 @@ async function sessionId() {
 }
 
 async function api(path, { method = "GET", json, form } = {}) {
-  const opts = { method };
-  if (json) { opts.headers = { "Content-Type": "application/json" }; opts.body = JSON.stringify(json); }
+  await settingsReady;
+  const opts = { method, headers: { ...headers } };
+  if (json) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(json); }
   if (form) opts.body = form;
   const r = await fetch(BACKEND + path, opts);
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(body.detail || `HTTP ${r.status}`), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(body.detail || `HTTP ${r.status}`), { status: r.status, licence: !!body.licence });
   return body;
 }
 

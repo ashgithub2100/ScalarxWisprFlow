@@ -164,6 +164,7 @@ What to look for in the 12-step script:
 | `backend/pipeline.py` | Sarvam STT → Claude (or rules) → field values; timeouts, 6 s turn deadline, replay |
 | `backend/app.py` | FastAPI routes, slip page, mock portal hosting |
 | `backend/citizen.py` | Citizen mode: need matching, spoken steps, missing-document check, number masking |
+| `backend/licence.py` | Licence keys for a hosted server: check, issue, renew |
 | `backend/bench.py` | Citizen-mode test bench (`data/bench/`) |
 | `backend/scan.py` | Page mode: turns the fields read off any form page into questions FormBol can ask and fill |
 | `extension/` | MV3 side panel, background (all backend calls), content-script fill engine, site adapters |
@@ -240,6 +241,25 @@ to the wrong service. The phrases were written by the team: add real ones heard 
 
 **Page reader check:** `web/reader-test.html` runs the extension's page reader on the three page-mode
 mock forms in any browser and shows a pass/fail table.
+
+## Hosted server for e-Mitra shops (monthly plan)
+
+By default each laptop runs its own server with your API keys. To sell FormBol as a monthly plan,
+run one server yourself (in India) and give each shop a licence key:
+
+1. Deploy the Docker image behind HTTPS, with `SARVAM_API_KEY`, `ANTHROPIC_API_KEY` and
+   `FORMBOL_LICENCES=/data/licences.json` set.
+2. Issue a key: `python -m backend.licence new "Ram e-Mitra, Jodhpur" --until 2027-01-31 --devices 2 --file /data/licences.json`.
+   The key is printed once; the file keeps only its hash. Renew with
+   `python -m backend.licence renew "Ram e-Mitra, Jodhpur" --until 2027-02-28 --file /data/licences.json` (no restart needed).
+3. The operator opens **⚙ सर्वर और लाइसेंस** in the side panel, enters the server's `https://` address
+   and the key. Citizen mode on a hosted server is opened once as `/citizen?key=<key>`.
+
+With `FORMBOL_LICENCES` set, every call that costs money (`/session...`, `/citizen/ask`,
+`/citizen/checklist`) needs an active key; an expired plan, a wrong key or more computers than the
+plan allows gets a Hindi message in the panel. The device count resets when the server restarts.
+Payments (for example Razorpay or Cashfree subscriptions) are not built in: renew a shop's date when
+its payment arrives. The offline rules mode still works on a laptop without any key.
 
 ## License
 
