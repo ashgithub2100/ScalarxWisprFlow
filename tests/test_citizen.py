@@ -1,0 +1,77 @@
+"""Citizen mode: a spoken need -> service, counter steps and documents, or a hand-off to a person."""
+import pytest
+from fastapi.testclient import TestClient
+
+from backend import citizen
+from backend.schema import load_catalog
+
+CAT = load_catalog()
+G = citizen.load_guidance()
+
+
+def test_every_guidance_entry_is_a_known_service():
+    assert set(G["services"]) <= set(CAT.services)
+
+
+@pytest.mark.parametrize("said,service", [
+    ("मुझे बुढ़ापे की पेंशन चाहिए", "old_age_pension"),
+    ("बेटी के लिए वजीफा", "scholarship"),
+    ("जाति का सर्टिफिकेट बनवाना है", "caste_certificate"),
+    ("आय प्रमाण पत्र चाहिए पेंशन के लिए", "income_certificate"),   # longer phrase wins
+    ("मूल निवास बनवाना है", "domicile_certificate"),
+])
+def test_need_matches_service(said, service):
+    assert citizen.match_need(CAT, G, said) == service
+
+
+def test_answer_only_says_what_the_files_hold():
+    out = citizen.answer(CAT, G, "पेंशन चाहिए", "old_age_pension")
+    assert out["documents"] == [d["label"] for d in CAT.services["old_age_pension"]["documents"]]
+    assert all(d in out["say"] for d in out["documents"]) and G["always"]["no_source"] in out["say"]
+    assert not out["escalate"]
+
+
+def test_unknown_need_and_unsure_questions_go_to_a_person():
+    out = citizen.answer(CAT, G, "मेरा खेत का झगड़ा है", citizen.match_need(CAT, G, "मेरा खेत का झगड़ा है"))
+    assert out["service"] is None and out["escalate"]
+    out = citizen.answer(CAT, G, "पेंशन कितनी मिलेगी", "old_age_pension")
+    assert out["escalate"] and out["say"].startswith(G["always"]["unsure"])
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    monkeypatch.setenv("FORMBOL_EXTRACTOR", "rules")
+    import importlib
+    import backend.app as appmod
+    importlib.reload(appmod)
+    return TestClient(appmod.app)
+
+
+def test_citizen_api(client):
+    r = client.post("/citizen/ask", data={"text": "बुजुर्ग पेंशन का फॉर्म"}).json()
+    assert r["service"] == "old_age_pension" and r["heard"] == "बुजुर्ग पेंशन का फॉर्म" and r["audio"] is None
+    assert client.post("/citizen/ask", data={"text": " "}).status_code == 400
+    assert client.post("/citizen/ask", files={"audio": ("a.webm", b"x" * 3000, "audio/webm")}).status_code == 400
+    assert client.get("/web/citizen.html").status_code == 200
+
+
+def test_llm_need_picks_only_a_listed_service():
+    import asyncio
+    from types import SimpleNamespace
+    from backend.pipeline import ClaudeExtractor
+
+    class FakeMessages:
+        def __init__(self, reply): self.reply = reply
+        async def create(self, **kw):
+            return SimpleNamespace(content=[SimpleNamespace(type="text", text=self.reply)])
+
+    def ext(reply):
+        client = SimpleNamespace(with_options=lambda **kw: SimpleNamespace(messages=FakeMessages(reply)))
+        return ClaudeExtractor(client=client)
+
+    services = {"old_age_pension": "वृद्धावस्था पेंशन"}
+    assert asyncio.run(ext('{"service": "old_age_pension"}').need("बाबा की पेंशन", services)) == "old_age_pension"
+    assert asyncio.run(ext('{"service": "none"}').need("खेत का झगड़ा", services)) is None
+    assert asyncio.run(ext('{"service": "hack"}').need("x", services)) is None
+    assert asyncio.run(ext('not json').need("x", services)) is None

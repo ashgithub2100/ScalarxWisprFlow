@@ -145,3 +145,16 @@ def test_turns_apply_in_order_under_a_lock():
         return s
     s = run(scenario())
     assert s.values["applicant_name"].display == "दूसरा"
+
+
+def test_rule_extractor_takes_several_fields_in_one_answer():
+    import asyncio
+    from backend.pipeline import Pipeline
+    cat = load_catalog()
+    p, s = Pipeline(cat), rules.Session()
+    s.consent = True
+    asyncio.run(p.run_turn(s, text="नाम सुनीता है, पिता का नाम रमेश, मोबाइल 98765 43210 और जिला जोधपुर"))
+    asyncio.run(p.run_turn(s, text="गाँव खेड़ापा, पिता का नाम रमेश नहीं, रामेश्वर"))
+    got = {k: v.display for k, v in s.values.items()}
+    assert got["applicant_name"] == "सुनीता" and got["father_name"] == "रामेश्वर"
+    assert got["mobile"] == "9876543210" and got["village_ward"] == "खेड़ापा" and s.values["district"].ok

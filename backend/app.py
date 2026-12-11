@@ -19,8 +19,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import rules, scan
-from .pipeline import (ClaudeExtractor, Pipeline, ReplayStore, RuleExtractor, SarvamSTT, SarvamTTS,
+from . import citizen, rules, scan
+from .pipeline import (STT_TIMEOUT_S, ClaudeExtractor, Pipeline, ReplayStore, RuleExtractor, SarvamSTT, SarvamTTS, StageError,
                        build_readback, load_fixtures)
 from .schema import DATA_DIR, ROOT, load_adapters, load_catalog
 
@@ -44,6 +44,7 @@ def _load_dotenv(path: Path = ROOT / ".env") -> None:
 
 _load_dotenv()
 catalog = load_catalog()
+guidance = citizen.load_guidance()
 adapters = load_adapters(catalog)  # fails at startup if an adapter misses a field (STRUCT-1)
 
 
@@ -304,6 +305,36 @@ def page_options(sid: str, body: PageOptions):
     except KeyError:
         raise HTTPException(400, "unknown page field")
     return _state(sess)
+
+
+@app.post("/citizen/ask")
+async def citizen_ask(audio: UploadFile | None = File(None), text: str | None = Form(None)):
+    """Citizen mode: what the citizen said they need -> service, counter steps, documents, spoken reply."""
+    if audio is None and not (text or "").strip():
+        raise HTTPException(400, "send audio or text")
+    if audio is not None:
+        if not pipeline.stt:
+            raise HTTPException(400, "speech to text is not configured; send text")
+        data = await audio.read()
+        try:
+            text = await pipeline.stt.transcribe(data, audio.content_type or "audio/webm", [], STT_TIMEOUT_S)
+        except StageError:
+            return {"heard": "", "say": "कृपया दोबारा बोलिए।", "retry": True, "audio": None}
+        finally:
+            del data  # clips are not kept
+    sid = citizen.match_need(catalog, guidance, text)
+    if not sid and hasattr(pipeline.extractor, "need"):
+        sid = await pipeline.extractor.need(text, {k: catalog.services[k]["title"] for k in guidance["services"]
+                                                   if k in catalog.services})
+    out = citizen.answer(catalog, guidance, text, sid)
+    out["heard"] = text
+    out["audio"] = await pipeline.tts.speak(out["say"]) if pipeline.tts else None
+    return out
+
+
+@app.get("/citizen")
+def citizen_page():
+    return RedirectResponse("/web/citizen.html")
 
 
 @app.get("/session/{sid}/readback")
