@@ -165,6 +165,7 @@ What to look for in the 12-step script:
 | `backend/app.py` | FastAPI routes, slip page, mock portal hosting |
 | `backend/citizen.py` | Citizen mode: need matching, spoken steps, missing-document check, number masking |
 | `web/admin.html` | Admin console for shops, plans, keys and connected computers |
+| `web/phone.html` | Phone page behind the 📱 QR: take or pick a document photo for the open citizen |
 | `backend/licence.py` | Licence keys for a hosted server: check, issue, renew |
 | `backend/bench.py` | Citizen-mode test bench (`data/bench/`) |
 | `backend/scan.py` | Page mode: turns the fields read off any form page into questions FormBol can ask and fill |
@@ -180,6 +181,7 @@ What to look for in the 12-step script:
   or after 30 minutes idle.
 - Audio is never stored by FormBol. It goes to Sarvam when a key is set, otherwise to Google
   through Chrome's recognition; the consent line read to the citizen names which one. ID numbers (Aadhaar / Jan Aadhaar) are never filled by voice or read aloud.
+- Document photos go to Anthropic to be read and are never stored by FormBol; ID numbers are not taken from them.
 - API keys stay in `.env` on the laptop, never in the extension.
 
 ## Any application page (page mode)
@@ -215,6 +217,24 @@ The operator (or citizen) can say several fields at once, and correct one on the
 Each field named is filled; "X नहीं, Y" replaces the value. Every value still goes through the
 same checks (mobile digits, dropdown values, date format), and typing in a box always wins.
 ID numbers are still never taken by voice.
+
+## Fill from a document photo
+
+The operator can fill the form from the citizen's documents instead of asking (Aadhaar, Jan Aadhaar,
+ration card, an old certificate). Needs `ANTHROPIC_API_KEY`; Claude reads the photo.
+
+- **📷 फ़ोटो से भरें** in the side panel: pick a photo (JPG, PNG, WebP) or a PDF from this computer.
+- **📱 फ़ोन से फ़ोटो**: shows a QR. The operator scans it with a phone, takes the photo there,
+  and the fields fill on the computer. The link works for 10 minutes and only for this citizen
+  ("नया नागरिक" stops it). The phone has to reach the server, so this works on a hosted server;
+  on a laptop server set `FORMBOL_PUBLIC_URL` to an address the phone can open.
+
+Only the fields a citizen could say are filled, through the same checks as voice; a value the
+operator typed is kept. ID and bank numbers are never taken from a photo. Each photo shows in
+the panel's conversation list as "📷 दस्तावेज़ की फ़ोटो" with the values it filled, for the operator
+to confirm with the citizen. Photos are shrunk to 1600 px in the browser, sent to Anthropic to be read,
+and never stored or logged by FormBol (logs keep field names only). The phone page is told
+field names, not values.
 
 ## Citizen mode (`/citizen`)
 

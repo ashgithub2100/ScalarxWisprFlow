@@ -151,6 +151,23 @@ async function handle(msg, sender) {
       await broadcast(res.state, { turn: res.turn });
       return res;
     }
+    case "photo": {   // 📷 a document photo or PDF from this computer
+      const { sid } = await ensureSession();
+      const form = new FormData();
+      form.append("file", b64ToBlob(msg.b64, msg.mime), "document");
+      const res = await api(`/session/${sid}/photo`, { method: "POST", form });
+      await broadcast(res.state);
+      return res;
+    }
+    case "phone_link": {   // 📱 QR for sending photos from a phone
+      const { sid } = await ensureSession();
+      return api(`/session/${sid}/phone_link`, { method: "POST" });
+    }
+    case "phone_poll": {   // the phone sent a photo: fill the page with the new values
+      const { state } = await ensureSession();
+      if (state.photos !== msg.seen) await broadcast(state);
+      return { state };
+    }
     case "fixture": {
       const { sid } = await ensureSession();
       const res = await api(`/session/${sid}/fixture/${msg.n}`, { method: "POST" });

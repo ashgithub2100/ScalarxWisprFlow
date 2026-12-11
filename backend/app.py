@@ -7,6 +7,7 @@ when REPLAY recording is explicitly on (then only transcript + ops are kept).
 from __future__ import annotations
 
 import asyncio
+import base64
 import html
 import logging
 import os
@@ -17,7 +18,7 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -402,6 +403,99 @@ def page_options(sid: str, body: PageOptions):
     except KeyError:
         raise HTTPException(400, "unknown page field")
     return _state(sess)
+
+
+# Fill from a document photo: the operator uploads a photo or PDF (Aadhaar, ration card, old certificate)
+# from this computer, or from a phone through a short-lived QR link. Claude reads it; only spoken fields
+# are filled (never ID numbers), through the same checks as voice. The photo is not stored or logged.
+PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"}
+MAX_PHOTO_BYTES = 8_000_000
+PHONE_LINK_S = 10 * 60
+phone_links: dict[str, tuple[str, float]] = {}   # token -> (session id, expiry)
+
+
+async def _read_photo(sid: str, sess: rules.Session, upload: UploadFile) -> dict:
+    if not sess.consent:
+        raise HTTPException(403, "consent not given")
+    if not hasattr(pipeline.extractor, "read_document"):
+        raise HTTPException(503, "फ़ोटो से भरने के लिए सर्वर पर Claude की कुंजी (ANTHROPIC_API_KEY) चाहिए।")
+    mime = (upload.content_type or "").split(";")[0].strip().lower()
+    if mime not in PHOTO_TYPES:
+        raise HTTPException(415, "सिर्फ़ फ़ोटो (JPG, PNG, WebP) या PDF भेजें।")
+    data = await upload.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(413, "फ़ाइल बहुत बड़ी है (8 MB तक)।")
+    async with locks[sid]:
+        cat = _cat(sess)
+        try:
+            ops = await pipeline.extractor.read_document(cat, sess.active_form, data, mime)
+        except StageError as e:
+            raise HTTPException(502, f"फ़ोटो नहीं पढ़ सका ({e.detail})। साफ़ फ़ोटो फिर से भेजें।")
+        finally:
+            del data  # the photo is not kept
+        applied, rejected = rules.apply_ops(cat, sess, ops)
+        sess.photos += 1
+        sess.turns.append({"heard": "📷 दस्तावेज़ की फ़ोटो", "applied": applied, "rescue": None})
+        sess.turns = sess.turns[-8:]
+    log.info("photo form=%s applied=%s rejected=%s", sess.active_form,  # field names only, never values
+             [a["field"] for a in applied], [r.get("why") for r in rejected])
+    return {"applied": applied, "state": _state(sess)}
+
+
+@app.post("/session/{sid}/photo")
+async def photo(sid: str, file: UploadFile = File(...)):
+    return await _read_photo(sid, _get(sid), file)
+
+
+@app.post("/session/{sid}/phone_link")
+def phone_link(sid: str, request: Request):
+    """A QR the operator scans with a phone to send document photos into this session (10 minutes)."""
+    sess = _get(sid)
+    if not sess.consent:
+        raise HTTPException(403, "consent not given")
+    public = _env("FORMBOL_PUBLIC_URL")
+    if not public and request.url.hostname in ("127.0.0.1", "localhost", "::1"):
+        return {"url": None, "why": "फ़ोन से भेजने के लिए FormBol ऑनलाइन सर्वर पर चलना चाहिए (या FORMBOL_PUBLIC_URL सेट करें)। "
+                                    "अभी इसी कंप्यूटर से फ़ोटो चुनें।"}
+    import qrcode
+    import qrcode.image.svg
+    base = (public or str(request.base_url)).rstrip("/")
+    now = time.time()
+    for t in [t for t, (_, exp) in phone_links.items() if exp < now]:
+        phone_links.pop(t, None)
+    token = secrets.token_urlsafe(16)
+    phone_links[token] = (sid, now + PHONE_LINK_S)
+    url = f"{base}/p/{token}"
+    svg = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, box_size=10).to_string(encoding="unicode")
+    return {"url": url, "qr_svg_b64": base64.b64encode(svg.encode()).decode(), "expires_s": PHONE_LINK_S}
+
+
+def _phone_session(token: str) -> tuple[str, rules.Session]:
+    sid, exp = phone_links.get(token, ("", 0.0))
+    if exp < time.time() or sid not in sessions:
+        phone_links.pop(token, None)
+        raise HTTPException(410, "यह लिंक बंद हो गया। कंप्यूटर पर नया QR बनाइए।")
+    return sid, _get(sid)
+
+
+@app.get("/p/{token}")
+def phone_page(token: str):
+    try:
+        _phone_session(token)
+    except HTTPException as e:
+        return HTMLResponse(f'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+                            f'<p style="font:18px system-ui;padding:20px">{html.escape(e.detail)}</p>', status_code=410)
+    return FileResponse(ROOT / "web" / "phone.html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@app.post("/p/{token}/photo")
+async def phone_photo(token: str, file: UploadFile = File(...)):
+    sid, sess = _phone_session(token)
+    res = await _read_photo(sid, sess, file)
+    cat = _cat(sess)
+    filled = [cat.field(a["field"])["label"] for a in res["applied"] if a["ok"]]
+    check = [cat.field(a["field"])["label"] for a in res["applied"] if not a["ok"]]
+    return {"filled": filled, "check": check}  # field names only: values stay on the operator's screen
 
 
 @app.post("/citizen/ask")

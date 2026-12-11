@@ -61,6 +61,7 @@ class Session:
     last_seen: float = field(default_factory=time.time)
     turns: list[dict] = field(default_factory=list)                  # last few turns for the panel
     page: dict | None = None                                         # page mode: the form read off any page (scan.py)
+    photos: int = 0                                                  # document photos read (the panel watches it)
 
     def touch(self) -> None:
         self.last_seen = time.time()
@@ -415,6 +416,7 @@ def state_for(catalog: Catalog, session: Session) -> dict:
         "question": next_question(catalog, session),
         "stats": stats(catalog, session),
         "turns": session.turns[-4:],
+        "photos": session.photos,
         "page": {"map": page["map"], "signature": page["signature"], "url": page["url"],
                  "page_title": page["form"]["page_title"], "service": page["form"]["service"],
                  "known": len(page["known"]), "total": len(page["form"]["fields"]),
