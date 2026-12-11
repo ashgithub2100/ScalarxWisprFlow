@@ -164,6 +164,7 @@ What to look for in the 12-step script:
 | `backend/pipeline.py` | Sarvam STT → Claude (or rules) → field values; timeouts, 6 s turn deadline, replay |
 | `backend/app.py` | FastAPI routes, slip page, mock portal hosting |
 | `backend/citizen.py` | Citizen mode: need matching, spoken steps, missing-document check, number masking |
+| `web/admin.html` | Admin console for shops, plans, keys and connected computers |
 | `backend/licence.py` | Licence keys for a hosted server: check, issue, renew |
 | `backend/bench.py` | Citizen-mode test bench (`data/bench/`) |
 | `backend/scan.py` | Page mode: turns the fields read off any form page into questions FormBol can ask and fill |
@@ -260,6 +261,16 @@ With `FORMBOL_LICENCES` set, every call that costs money (`/session...`, `/citiz
 plan allows gets a Hindi message in the panel. The device count resets when the server restarts.
 Payments (for example Razorpay or Cashfree subscriptions) are not built in: renew a shop's date when
 its payment arrives. The offline rules mode still works on a laptop without any key.
+
+### Admin console (/admin)
+
+Set `FORMBOL_ADMIN_TOKEN` (a long password) next to `FORMBOL_LICENCES`, then open `https://<server>/admin`.
+The console shows every shop with its plan status, days left, computers allowed, computers connected in
+the last 10 minutes and when it was last active. From there you can add a shop (its key is shown once),
+add 30 days or change dates and computer limits, pause or resume a plan, give a shop a new key (the old
+one stops at once) and reset its computer count. Keys are kept only as hashes, so a lost key is replaced,
+not shown again. Connection counts live in memory and start again when the server restarts. Use the
+console only over HTTPS, since the admin password travels with every request.
 
 ## License
 

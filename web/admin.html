@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>FormBol Console</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel-2: #1e222b; --line: #2a2f3a;
+    --text: #e8eaef; --muted: #9aa3b2; --faint: #6b7385;
+    --accent: #ff8a3d; --accent-2: #ffb07a;
+    --green: #3ecf8e; --amber: #f5b942; --red: #f2665c; --grey: #8b93a3; --blue: #5aa7ff;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif; }
+  button, input { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+
+  /* login */
+  #login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+  .login-card { width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--line);
+                border-radius: 16px; padding: 32px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+  .logo { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
+          background: linear-gradient(135deg, var(--accent), #ff5e62); color: #1a0f08; font-weight: 800; }
+  .login-card p { color: var(--muted); margin: 10px 0 22px; }
+
+  /* layout */
+  header { position: sticky; top: 0; z-index: 5; background: rgba(15,17,21,.9); backdrop-filter: blur(8px);
+           border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1240px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; gap: 14px; }
+  .bar .spacer { flex: 1; }
+  .updated { color: var(--faint); font-size: 12px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 24px; }
+
+  /* buttons and fields */
+  .btn { border: 1px solid var(--line); background: var(--panel-2); border-radius: 9px; padding: 8px 14px;
+         cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s; }
+  .btn:hover { border-color: #3a4150; background: #252a35; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #1a0f08; font-weight: 600; }
+  .btn.primary:hover { background: var(--accent-2); }
+  .btn.danger { color: var(--red); }
+  .btn.small { padding: 5px 10px; font-size: 13px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  label { display: block; color: var(--muted); font-size: 12px; margin: 14px 0 6px; }
+  input[type=text], input[type=password], input[type=date], input[type=number], input[type=search] {
+    width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px;
+    outline: none; }
+  input:focus { border-color: var(--accent); }
+  .error { color: var(--red); font-size: 13px; min-height: 18px; margin-top: 10px; }
+
+  /* stats */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 22px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  .stat .k { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 7px; }
+  .stat .v { font-size: 28px; font-weight: 700; margin-top: 6px; letter-spacing: -.5px; }
+  .stat .s { color: var(--faint); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+  .live { background: var(--green); box-shadow: 0 0 0 0 rgba(62,207,142,.6); animation: pulse 2s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(62,207,142,0); } 100% { box-shadow: 0 0 0 0 rgba(62,207,142,0); } }
+
+  /* toolbar */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+  .toolbar input[type=search] { max-width: 280px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 5px 12px;
+          cursor: pointer; color: var(--muted); font-size: 13px; }
+  .chip.on { background: var(--panel-2); color: var(--text); border-color: #3a4150; }
+  .toolbar .spacer { flex: 1; }
+
+  /* table */
+  .table-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 900px; }
+  th { text-align: left; font-weight: 500; color: var(--faint); font-size: 12px; padding: 12px 16px;
+       border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .4px; }
+  td { padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr:hover { background: #1b1f27; }
+  .shop-name { font-weight: 600; }
+  .sub { color: var(--faint); font-size: 12px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+           font-size: 12px; font-weight: 600; }
+  .b-active { background: rgba(62,207,142,.12); color: var(--green); }
+  .b-expiring { background: rgba(245,185,66,.12); color: var(--amber); }
+  .b-expired { background: rgba(242,102,92,.12); color: var(--red); }
+  .b-paused { background: rgba(139,147,163,.15); color: var(--grey); }
+  .seats { display: flex; gap: 4px; margin-bottom: 5px; }
+  .seat { width: 14px; height: 14px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--line); }
+  .seat.used { background: rgba(90,167,255,.35); border-color: rgba(90,167,255,.6); }
+  .seat.online { background: var(--green); border-color: var(--green); }
+  .key { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); }
+  .actions { display: flex; gap: 6px; justify-content: flex-end; position: relative; }
+  .menu { position: absolute; right: 0; top: 36px; z-index: 4; background: var(--panel-2); border: 1px solid var(--line);
+          border-radius: 10px; padding: 6px; min-width: 190px; box-shadow: 0 12px 30px rgba(0,0,0,.4); }
+  .menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 10px;
+                 border-radius: 7px; cursor: pointer; }
+  .menu button:hover { background: #2a303c; }
+  .empty { text-align: center; padding: 56px 20px; color: var(--muted); }
+  .empty h3 { color: var(--text); margin: 0 0 6px; }
+
+  /* modal */
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 20px; z-index: 10; }
+  .modal { width: 100%; max-width: 440px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+  .modal h2 { margin: 0 0 4px; font-size: 18px; }
+  .modal .lead { color: var(--muted); margin: 0; }
+  .modal .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .modal footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+  .quick { display: flex; gap: 6px; margin-top: 8px; }
+  .keybox { margin-top: 16px; background: var(--bg); border: 1px dashed var(--accent); border-radius: 10px; padding: 14px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; word-break: break-all; }
+  .warn { margin-top: 12px; color: var(--amber); font-size: 13px; }
+
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--panel-2);
+           border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; z-index: 20; }
+  @media (max-width: 640px) { .bar, main { padding-left: 14px; padding-right: 14px; } .updated { display: none; } }
+</style>
+</head>
+<body>
+
+<section id="login">
+  <form class="login-card" id="loginForm">
+    <div class="brand"><div class="logo">F</div>FormBol Console</div>
+    <p>Manage e-Mitra shops, their plans, keys and connected computers.</p>
+    <label for="token">Admin password</label>
+    <input id="token" type="password" autocomplete="current-password" required autofocus>
+    <button class="btn primary" style="width:100%;margin-top:18px" type="submit">Open console</button>
+    <div class="error" id="loginError"></div>
+  </form>
+</section>
+
+<section id="app" class="hidden">
+  <header>
+    <div class="bar">
+      <div class="brand"><div class="logo">F</div>FormBol Console</div>
+      <div class="spacer"></div>
+      <span class="updated" id="updated"></span>
+      <button class="btn small" id="btnRefresh">Refresh</button>
+      <button class="btn small" id="btnSignOut">Sign out</button>
+    </div>
+  </header>
+  <main>
+    <div class="stats" id="stats"></div>
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Search shops">
+      <div class="chips" id="chips"></div>
+      <div class="spacer"></div>
+      <button class="btn primary" id="btnNew">+ New shop</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Shop</th><th>Status</th><th>Plan ends</th><th>Computers</th><th>Last active</th><th>Key</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty hidden" id="empty"></div>
+    </div>
+    <p class="sub" style="margin-top:12px" id="foot"></p>
+  </main>
+</section>
+
+<div class="scrim hidden" id="scrim"><div class="modal" id="modal"></div></div>
+<div class="toast hidden" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const STATUS = { active: "Active", expiring: "Ending soon", expired: "Expired", paused: "Paused" };
+let token = sessionStorage.getItem("formbolAdmin") || "";
+let data = null, filter = "all", openMenu = null, timer = null;
+
+async function api(path, body) {
+  const r = await fetch("/admin/api/" + path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { Authorization: "Bearer " + token, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.detail || "HTTP " + r.status); e.status = r.status; throw e; }
+  return j;
+}
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("hidden"), 2600);
+}
+
+function isoPlus(days, from) {
+  const d = from ? new Date(from + "T00:00:00") : new Date();
+  const base = from && d > new Date() ? d : new Date();
+  base.setDate(base.getDate() + days);
+  return base.toISOString().slice(0, 10);
+}
+function niceDate(iso) {
+  return new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+function ago(ts) {
+  if (!ts) return "Not yet";
+  const s = Math.max(0, Date.now() / 1000 - ts);
+  if (s < 60) return "Just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  return Math.floor(s / 86400) + " days ago";
+}
+function daysText(n) {
+  if (n < 0) return `Ended ${-n} day${n === -1 ? "" : "s"} ago`;
+  if (n === 0) return "Last day today";
+  return `${n} day${n === 1 ? "" : "s"} left`;
+}
+
+// ---- login --------------------------------------------------------------
+$("loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  token = $("token").value.trim();
+  $("loginError").textContent = "";
+  try { await load(); sessionStorage.setItem("formbolAdmin", token); showApp(); }
+  catch (err) { $("loginError").textContent = err.message; }
+};
+$("btnSignOut").onclick = () => { sessionStorage.removeItem("formbolAdmin"); location.reload(); };
+$("btnRefresh").onclick = () => load().then(() => toast("Updated")).catch(fail);
+
+function showApp() {
+  $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+  clearInterval(timer); timer = setInterval(() => load().catch(() => {}), 20000);
+}
+function fail(err) {
+  if (err.status === 401) { sessionStorage.removeItem("formbolAdmin"); location.reload(); return; }
+  toast(err.message);
+}
+
+// ---- data ---------------------------------------------------------------
+async function load() {
+  data = await api("shops");
+  render();
+  $("updated").textContent = "Updated " + new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+}
+
+function render() {
+  const t = data.totals;
+  const seen = data.shops.reduce((a, r) => a + r.devices_seen, 0);
+  const seats = data.shops.reduce((a, r) => a + r.device_limit, 0);
+  $("stats").innerHTML = [
+    ["Shops", t.shops, `${seats} computers allowed in all`],
+    [`<span class="dot live"></span>Connected now`, t.online, `used in the last ${data.online_minutes} min`],
+    ["Active plans", t.active, `${seen} computers seen since restart`],
+    ["Ending in 7 days", t.expiring, "renew when payment arrives"],
+    ["Expired", t.expired, "the panel shows them a renewal message"],
+    ["Paused", t.paused, "blocked until you resume"],
+  ].map(([k, v, s]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
+
+  const counts = { all: data.shops.length };
+  data.shops.forEach((r) => (counts[r.status] = (counts[r.status] || 0) + 1));
+  $("chips").innerHTML = ["all", "active", "expiring", "expired", "paused"].map((k) =>
+    `<button class="chip ${filter === k ? "on" : ""}" data-f="${k}">${k === "all" ? "All" : STATUS[k]} ${counts[k] || 0}</button>`).join("");
+
+  const q = $("search").value.trim().toLowerCase();
+  const rows = data.shops.filter((r) => (filter === "all" || r.status === filter) && r.shop.toLowerCase().includes(q));
+  $("rows").innerHTML = rows.map(row).join("");
+  const empty = $("empty");
+  if (!data.shops.length) {
+    empty.innerHTML = `<h3>No shops yet</h3>Add your first e-Mitra shop to give it a key.<br><br><button class="btn primary" onclick="newShop()">+ New shop</button>`;
+  } else if (!rows.length) {
+    empty.innerHTML = `<h3>No matches</h3>Try another name or filter.`;
+  }
+  empty.classList.toggle("hidden", rows.length > 0);
+  $("foot").textContent = "Keys are stored only as hashes, so a lost key can't be shown again: give the shop a new key instead. " +
+    "Computer counts start again when the server restarts.";
+}
+
+function row(r) {
+  const seats = Array.from({ length: Math.min(r.device_limit, 12) }, (_, i) =>
+    `<span class="seat ${i < r.online ? "online" : i < r.devices_seen ? "used" : ""}"></span>`).join("");
+  return `<tr>
+    <td><div class="shop-name">${esc(r.shop)}</div><div class="sub">${r.created ? "Added " + niceDate(r.created) : ""}</div></td>
+    <td><span class="badge b-${r.status}"><span class="dot" style="background:currentColor"></span>${STATUS[r.status]}</span></td>
+    <td>${niceDate(r.until)}<div class="sub">${r.status === "paused" ? "Paused" : daysText(r.days_left)}</div></td>
+    <td><div class="seats">${seats}</div><div class="sub">${r.online} online · ${r.devices_seen} of ${r.device_limit} used</div></td>
+    <td>${ago(r.last_active)}</td>
+    <td><span class="key">${esc(r.hint) || "fb-…"}</span></td>
+    <td><div class="actions">
+      <button class="btn small" onclick="renew('${r.id}')">+30 days</button>
+      <button class="btn small" onclick="editShop('${r.id}')">Edit</button>
+      <button class="btn small" onclick="toggleMenu(event,'${r.id}')" aria-label="More">⋯</button>
+      ${openMenu === r.id ? `<div class="menu">
+        <button onclick="rotateKey('${r.id}')">Give a new key</button>
+        <button onclick="resetDevices('${r.id}')">Reset computers</button>
+        <button onclick="setPaused('${r.id}', ${r.status !== "paused"})">${r.status === "paused" ? "Resume plan" : "Pause plan"}</button>
+      </div>` : ""}
+    </div></td>
+  </tr>`;
+}
+
+$("chips").onclick = (e) => { const f = e.target.closest("[data-f]"); if (f) { filter = f.dataset.f; render(); } };
+$("search").oninput = render;
+document.addEventListener("click", (e) => { if (openMenu && !e.target.closest(".actions")) { openMenu = null; render(); } });
+function toggleMenu(e, id) { e.stopPropagation(); openMenu = openMenu === id ? null : id; render(); }
+const shopById = (id) => data.shops.find((r) => r.id === id);
+
+// ---- modals -------------------------------------------------------------
+function modal(html) { $("modal").innerHTML = html; $("scrim").classList.remove("hidden"); }
+function closeModal() { $("scrim").classList.add("hidden"); }
+$("scrim").onclick = (e) => { if (e.target === $("scrim")) closeModal(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+
+function shopForm(title, lead, r, submitLabel) {
+  modal(`<h2>${title}</h2><p class="lead">${lead}</p>
+    <form id="shopForm">
+      <label>Shop name</label><input type="text" id="fShop" value="${esc(r.shop)}" placeholder="Ram e-Mitra, Jodhpur" required>
+      <div class="row">
+        <div><label>Plan ends on</label><input type="date" id="fUntil" value="${r.until}" required></div>
+        <div><label>Computers allowed</label><input type="number" id="fDevices" min="1" max="50" value="${r.device_limit}" required></div>
+      </div>
+      <div class="quick">
+        <button type="button" class="btn small" data-d="30">+1 month</button>
+        <button type="button" class="btn small" data-d="90">+3 months</button>
+        <button type="button" class="btn small" data-d="365">+1 year</button>
+      </div>
+      <div class="error" id="fError"></div>
+      <footer><button type="button" class="btn" onclick="closeModal()">Cancel</button>
+        <button class="btn primary" type="submit">${submitLabel}</button></footer>
+    </form>`);
+  document.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => ($("fUntil").value = isoPlus(+b.dataset.d, $("fUntil").value || null))));
+  $("fShop").focus();
+}
+
+function newShop() {
+  shopForm("New shop", "The shop gets a key to enter in FormBol's side panel.",
+    { shop: "", until: isoPlus(30), device_limit: 1 }, "Create and show key");
+  $("shopForm").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api("shops", { shop: $("fShop").value, until: $("fUntil").value, devices: +$("fDevices").value });
+      await load(); showKey($("fShop").value, r.key, "Shop added");
+    } catch (err) { $("fError").textContent = err.message; }
+  };
+}
+$("btnNew").onclick = newShop;
+
+function editShop(id) {
+  const r = shopById(id);
+  shopForm("Edit shop", "Changes apply at once, with no restart.", r, "Save");
+  $("shopForm").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("shops/" + id, { shop: $("fShop").value, until: $("fUntil").value, devices: +$("fDevices").value });
+      closeModal(); await load(); toast("Saved");
+    } catch (err) { $("fError").textContent = err.message; }
+  };
+}
+
+function showKey(shop, key, title) {
+  const citizen = location.origin + "/citizen?key=" + encodeURIComponent(key);
+  modal(`<h2>${title}</h2><p class="lead">Give this key to <b>${esc(shop)}</b>. They paste it in the side panel under ⚙ सर्वर और लाइसेंस.</p>
+    <div class="keybox" id="keyText">${esc(key)}</div>
+    <div class="quick"><button class="btn small" id="copyKey">Copy key</button><button class="btn small" id="copyCitizen">Copy citizen-mode link</button></div>
+    <div class="warn">This key is shown only once. Copy it now.</div>
+    <footer><button class="btn primary" onclick="closeModal()">Done</button></footer>`);
+  const copy = (text, msg) => navigator.clipboard.writeText(text).then(() => toast(msg), () => toast("Couldn't copy, select it by hand"));
+  $("copyKey").onclick = () => copy(key, "Key copied");
+  $("copyCitizen").onclick = () => copy(citizen, "Link copied");
+}
+
+function confirmBox(title, text, label, danger, run) {
+  modal(`<h2>${title}</h2><p class="lead">${text}</p>
+    <div class="error" id="cError"></div>
+    <footer><button class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn ${danger ? "danger" : "primary"}" id="cGo">${label}</button></footer>`);
+  $("cGo").onclick = async () => { $("cGo").disabled = true; try { await run(); } catch (err) { $("cError").textContent = err.message; $("cGo").disabled = false; } };
+}
+
+// ---- actions ------------------------------------------------------------
+async function renew(id) {
+  const r = shopById(id);
+  const until = isoPlus(30, r.until);
+  try { await api("shops/" + id, { until }); await load(); toast(`${r.shop} now runs until ${niceDate(until)}`); } catch (err) { fail(err); }
+}
+function rotateKey(id) {
+  const r = shopById(id); openMenu = null;
+  confirmBox("Give a new key?", `${esc(r.shop)}'s current key stops working at once, on every computer. Use this when a key is lost or shared.`,
+    "Make new key", true, async () => { const k = await api(`shops/${id}/new-key`, {}); await load(); showKey(r.shop, k.key, "New key"); });
+}
+function resetDevices(id) {
+  const r = shopById(id); openMenu = null;
+  confirmBox("Reset computers?", `Clears the computers counted for ${esc(r.shop)}, so they can connect a new one. The key stays the same.`,
+    "Reset", false, async () => { await api(`shops/${id}/reset-devices`, {}); closeModal(); await load(); toast("Computers reset"); });
+}
+function setPaused(id, paused) {
+  const r = shopById(id); openMenu = null;
+  if (!paused) return api("shops/" + id, { paused: false }).then(load).then(() => toast(`${r.shop} resumed`)).catch(fail);
+  confirmBox("Pause this plan?", `${esc(r.shop)} can't use FormBol until you resume it. Their key and dates stay as they are.`,
+    "Pause plan", true, async () => { await api("shops/" + id, { paused: true }); closeModal(); await load(); toast("Plan paused"); });
+}
+
+// ---- start --------------------------------------------------------------
+if (token) load().then(showApp).catch(() => { sessionStorage.removeItem("formbolAdmin"); token = ""; });
+</script>
+</body>
+</html>

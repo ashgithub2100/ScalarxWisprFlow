@@ -10,6 +10,7 @@ import asyncio
 import html
 import logging
 import os
+import secrets
 import time
 from pathlib import Path
 
@@ -86,6 +87,84 @@ async def require_licence(request: Request, call_next):
         if reason:
             return JSONResponse({"detail": reason, "licence": True}, status_code=402)
     return await call_next(request)
+
+
+# Admin console (/admin): shops, their plans, keys and connected computers. Needs FORMBOL_LICENCES and
+# FORMBOL_ADMIN_TOKEN; every admin call sends "Authorization: Bearer <token>".
+admin_token = _env("FORMBOL_ADMIN_TOKEN")
+
+
+def _admin(request: Request) -> licence.Licences:
+    if not (licences and admin_token):
+        raise HTTPException(503, "Admin console is off: set FORMBOL_LICENCES and FORMBOL_ADMIN_TOKEN on the server.")
+    given = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    if not secrets.compare_digest(given.encode(), admin_token.encode()):
+        raise HTTPException(401, "Wrong admin password.")
+    return licences
+
+
+class NewShop(BaseModel):
+    shop: str
+    until: str
+    devices: int = 1
+
+
+class ShopChange(BaseModel):
+    shop: str | None = None
+    until: str | None = None
+    devices: int | None = None
+    paused: bool | None = None
+
+
+def _shop_call(fn, *args, **kw):
+    try:
+        return fn(*args, **kw)
+    except KeyError:
+        raise HTTPException(404, "No such shop.")
+    except ValueError as e:
+        raise HTTPException(400, f"Check the values: {e}")
+
+
+@app.get("/admin")
+def admin_page():
+    return RedirectResponse("/web/admin.html")
+
+
+@app.get("/admin/api/shops")
+def admin_shops(request: Request):
+    lic = _admin(request)
+    rows = lic.shops()
+    count = lambda st: sum(r["status"] == st for r in rows)
+    return {"shops": rows, "online_minutes": licence.ONLINE_S // 60,
+            "totals": {"shops": len(rows), "active": count("active"), "expiring": count("expiring"),
+                       "expired": count("expired"), "paused": count("paused"),
+                       "online": sum(r["online"] for r in rows)}}
+
+
+@app.post("/admin/api/shops")
+def admin_new_shop(body: NewShop, request: Request):
+    if not body.shop.strip():
+        raise HTTPException(400, "Shop name is empty.")
+    shop_id, key = _shop_call(_admin(request).create, body.shop, body.until, body.devices)
+    return {"id": shop_id, "key": key}
+
+
+@app.post("/admin/api/shops/{shop_id}")
+def admin_change_shop(shop_id: str, body: ShopChange, request: Request):
+    _shop_call(_admin(request).update, shop_id, **body.model_dump())
+    return {"ok": True}
+
+
+@app.post("/admin/api/shops/{shop_id}/new-key")
+def admin_new_key(shop_id: str, request: Request):
+    new_id, key = _shop_call(_admin(request).rotate, shop_id)
+    return {"id": new_id, "key": key}
+
+
+@app.post("/admin/api/shops/{shop_id}/reset-devices")
+def admin_reset_devices(shop_id: str, request: Request):
+    _shop_call(_admin(request).reset_devices, shop_id)
+    return {"ok": True}
 
 
 app.add_middleware(
