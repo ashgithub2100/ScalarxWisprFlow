@@ -19,8 +19,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import rules
-from .pipeline import (ClaudeExtractor, Pipeline, ReplayStore, RuleExtractor, SarvamSTT, SarvamTTS,
+from . import citizen, rules, scan
+from .pipeline import (STT_TIMEOUT_S, ClaudeExtractor, Pipeline, ReplayStore, RuleExtractor, SarvamSTT, SarvamTTS, StageError,
                        build_readback, load_fixtures)
 from .schema import DATA_DIR, ROOT, load_adapters, load_catalog
 
@@ -44,6 +44,7 @@ def _load_dotenv(path: Path = ROOT / ".env") -> None:
 
 _load_dotenv()
 catalog = load_catalog()
+guidance = citizen.load_guidance()
 adapters = load_adapters(catalog)  # fails at startup if an adapter misses a field (STRUCT-1)
 
 
@@ -94,8 +95,13 @@ def _get(session_id: str) -> rules.Session:
     return sess
 
 
+def _cat(sess: rules.Session):
+    """The shared catalog, plus the read page's form while page mode is active."""
+    return scan.catalog_for(catalog, sess)
+
+
 def _state(sess: rules.Session) -> dict:
-    return rules.state_for(catalog, sess)
+    return rules.state_for(_cat(sess), sess)
 
 
 @app.get("/")
@@ -170,7 +176,7 @@ async def turn(sid: str, audio: UploadFile | None = File(None), text: str | None
     data = await audio.read() if audio is not None else None
     async with locks[sid]:  # EDGE-1: one turn at a time per session
         result = await pipeline.run_turn(sess, audio=data, mime=(audio.content_type if audio else "text/plain") or "audio/webm",
-                                         text=text)
+                                         text=text, catalog=_cat(sess))
     del data  # clips are not kept
     return {"turn": result, "state": _state(sess)}
 
@@ -190,7 +196,7 @@ async def play_fixture(sid: str, n: int):
         audio = (DATA_DIR / "fixtures" / fx["file"]).read_bytes()
     async with locks[sid]:
         result = await pipeline.run_turn(sess, audio=audio, mime=fx.get("mime", "audio/webm"),
-                                         text=None if audio else fx["text"])
+                                         text=None if audio else fx["text"], catalog=_cat(sess))
     return {"turn": result, "state": _state(sess)}
 
 
@@ -202,9 +208,10 @@ class ManualSet(BaseModel):
 @app.post("/session/{sid}/manual_set")
 def manual(sid: str, body: ManualSet):
     sess = _get(sid)
-    if body.field not in catalog.fields:
+    cat = _cat(sess)
+    if body.field not in cat.fields:
         raise HTTPException(400, "unknown field")
-    rules.manual_set(catalog, sess, body.field, body.value)
+    rules.manual_set(cat, sess, body.field, body.value)
     return _state(sess)
 
 
@@ -230,7 +237,7 @@ def override(sid: str, body: Override):
     sess = _get(sid)
     if body.reason not in OVERRIDE_REASONS:
         raise HTTPException(400, f"reason must be one of {list(OVERRIDE_REASONS)}")
-    open_ids = {r["id"] for r in rules.compute_risks(catalog, sess, sess.active_form)}
+    open_ids = {r["id"] for r in rules.compute_risks(_cat(sess), sess, sess.active_form)}
     if body.risk not in open_ids:
         raise HTTPException(400, "no such open risk")
     sess.overrides.setdefault(sess.active_form, {})[body.risk] = body.reason
@@ -244,17 +251,132 @@ class FormSwitch(BaseModel):
 @app.post("/session/{sid}/form")
 def switch_form(sid: str, body: FormSwitch):
     sess = _get(sid)
-    if body.form not in catalog.forms:
+    if body.form not in catalog.forms and not (sess.page and body.form == sess.page["form_id"]):
         raise HTTPException(400, "unknown form")
     sess.active_form = body.form
     sess.awaiting_next_form = False
     return _state(sess)
 
 
+class PageField(BaseModel):
+    selector: str
+    label: str = ""
+    name: str = ""
+    type: str = "text"
+    options: list[dict] = []
+    required: bool = False
+
+
+class PageScan(BaseModel):
+    title: str = ""
+    heading: str = ""
+    url: str = ""
+    fields: list[PageField]
+
+
+@app.post("/session/{sid}/page")
+async def read_page(sid: str, body: PageScan):
+    """Page mode: the extension read a form off the open page; make it the active form."""
+    sess = _get(sid)
+    page = scan.build_page_form(catalog, body.model_dump())
+    if not page["form"]["fields"]:
+        raise HTTPException(422, "no fillable fields on this page")
+    english = {f: d["label"] for f, d in page["fields"].items()
+               if f.startswith("pg_") and d.get("spoken") and not scan._DEVANAGARI.search(d["label"])}
+    if english and hasattr(pipeline.extractor, "questions"):
+        for f, q in (await pipeline.extractor.questions(english)).items():
+            page["fields"][f]["question"] = q
+    async with locks[sid]:
+        scan.apply_page(catalog, sess, page)
+    return _state(sess)
+
+
+class PageOptions(BaseModel):
+    field: str
+    options: list[dict]
+
+
+@app.post("/session/{sid}/page_options")
+def page_options(sid: str, body: PageOptions):
+    """A dependent dropdown on the read page loaded new options (tehsil after district)."""
+    sess = _get(sid)
+    try:
+        scan.update_options(catalog, sess, body.field, body.options)
+    except KeyError:
+        raise HTTPException(400, "unknown page field")
+    return _state(sess)
+
+
+@app.post("/citizen/ask")
+async def citizen_ask(audio: UploadFile | None = File(None), text: str | None = Form(None)):
+    """Citizen mode: what the citizen said they need -> service, counter steps, documents, spoken reply."""
+    if audio is None and not (text or "").strip():
+        raise HTTPException(400, "send audio or text")
+    if audio is not None:
+        if not pipeline.stt:
+            raise HTTPException(400, "speech to text is not configured; send text")
+        data = await audio.read()
+        try:
+            text = await pipeline.stt.transcribe(data, audio.content_type or "audio/webm", [], STT_TIMEOUT_S)
+        except StageError:
+            return {"heard": "", "say": "कृपया दोबारा बोलिए।", "retry": True, "audio": None}
+        finally:
+            del data  # clips are not kept
+    text = citizen.mask_numbers(text)
+    sid = citizen.match_need(catalog, guidance, text)
+    if not sid and hasattr(pipeline.extractor, "need"):
+        sid = await pipeline.extractor.need(text, {k: catalog.services[k]["title"] for k in guidance["services"]
+                                                   if k in catalog.services})
+    out = citizen.answer(catalog, guidance, text, sid)
+    out["heard"] = text
+    out["audio"] = await pipeline.tts.speak(out["say"]) if pipeline.tts else None
+    return out
+
+
+class CitizenChecklist(BaseModel):
+    service: str
+    have: list[str] = []
+
+
+@app.post("/citizen/checklist")
+async def citizen_checklist(body: CitizenChecklist):
+    """Missing-document check before the visit: what the citizen still has to bring."""
+    if body.service not in guidance["services"] or body.service not in catalog.services:
+        raise HTTPException(400, "unknown service")
+    out = citizen.checklist(catalog, body.service, body.have)
+    out["audio"] = await pipeline.tts.speak(out["say"]) if pipeline.tts else None
+    return out
+
+
+@app.get("/citizen/slip", response_class=HTMLResponse)
+def citizen_slip(service: str, have: str = ""):
+    """Take-home checklist to print or photograph."""
+    if service not in guidance["services"] or service not in catalog.services:
+        raise HTTPException(404, "unknown service")
+    svc, g = catalog.services[service], guidance["services"][service]
+    have_ids = set(have.split(","))
+    steps = "".join(f"<li>{html.escape(s)}</li>" for s in g["steps"])
+    docs = "".join(f"<li>{'☑' if d['id'] in have_ids else '☐ <b>अभी नहीं है</b> —'} {html.escape(d['label'])}</li>"
+                   for d in svc["documents"])
+    src = g.get("source")
+    src_line = f"स्रोत: {html.escape(src['title'])}" if src else html.escape(guidance["always"]["no_source"])
+    return f"""<!doctype html><html lang="hi"><meta charset="utf-8"><title>FormBol — साथ ले जाएँ</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:640px;margin:24px auto;padding:0 16px}}li{{margin:6px 0}}
+@media print{{button{{display:none}}}}</style>
+<h1>{html.escape(svc['title'])}</h1><h2>क्या करना है</h2><ol>{steps}</ol>
+<h2>दस्तावेज़ साथ लाएँ</h2><ul>{docs}</ul><p>{src_line}</p>
+<p>इस पर्ची पर आपका नाम या कोई नंबर नहीं है।</p><button onclick="print()">प्रिंट करें</button></html>"""
+
+
+@app.get("/citizen")
+def citizen_page():
+    return RedirectResponse("/web/citizen.html")
+
+
 @app.get("/session/{sid}/readback")
 async def readback(sid: str):
     sess = _get(sid)
-    text = build_readback(catalog, sess)
+    text = build_readback(_cat(sess), sess)
     audio = await pipeline.tts.speak(text) if (pipeline.tts and text) else None
     return {"text": text, "audio_wav_b64": audio}
 
@@ -263,10 +385,11 @@ async def readback(sid: str):
 def slip(sid: str):
     sess = _get(sid)
     st = _state(sess)
+    cat = _cat(sess)
     rows = "".join(
-        f"<tr><td>{html.escape(catalog.field(f)['label'])}</td><td>{html.escape(v['display'])}"
+        f"<tr><td>{html.escape(cat.field(f)['label'])}</td><td>{html.escape(v['display'])}"
         f"{'' if v['ok'] else ' ⚠'}</td></tr>"
-        for f, v in st["fields"].items() if catalog.field(f)["type"] != "id_number")
+        for f, v in st["fields"].items() if cat.field(f)["type"] != "id_number")
     docs = "".join(f"<li>{'☑' if d['ticked'] else '☐'} {html.escape(d['label'])}</li>" for d in st["documents"])
     ovr = "".join(f"<li>{html.escape(r)}: {html.escape(OVERRIDE_REASONS[why])}</li>" for r, why in st["overrides"].items())
     return f"""<!doctype html><html lang="hi"><meta charset="utf-8"><title>FormBol पर्ची</title>

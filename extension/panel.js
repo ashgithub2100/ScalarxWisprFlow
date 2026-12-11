@@ -29,6 +29,16 @@ function render(s, turn) {
   $("formTitle").textContent = s.form_title;
   $("question").textContent = s.question.text;
   $("btnOpenNext").classList.add("hidden");
+  const info = $("pageInfo");
+  info.classList.toggle("hidden", !s.page);
+  if (s.page) {
+    $("notice").style.display = "none";
+    const lines = [`पेज से पढ़ा: ${s.page.total} फ़ील्ड (${s.page.known} जाने-पहचाने)।`];
+    if (s.page.operator_fields.length) lines.push("ऑपरेटर खुद भरें (पहचान/बैंक नंबर): " + s.page.operator_fields.join(", "));
+    if (s.page.skipped.length) lines.push("नहीं छुआ (लॉगिन/OTP/CAPTCHA): " + s.page.skipped.join(", "));
+    lines.push("टिक बॉक्स, फ़ाइल अपलोड और सबमिट ऑपरेटर करेंगे।");
+    info.textContent = lines.join(" ");
+  }
 
   const risks = $("risks");
   risks.innerHTML = "";
@@ -262,6 +272,20 @@ $("btnReadback").onclick = async () => {
   if (res.audio_wav_b64) new Audio("data:audio/wav;base64," + res.audio_wav_b64).play();
   else setStatus("आवाज़ बंद है — ऑपरेटर पढ़कर सुनाएँ: " + res.text);
 };
+$("btnReadPage").onclick = async () => {
+  if (busy) return;
+  // site access for the open tab's portal; asked once, inside the click (Chrome needs a user gesture)
+  if (chrome.permissions?.request) {
+    const ok = await chrome.permissions.request({ origins: ["https://*/*", "http://*/*"] }).catch(() => false);
+    if (!ok) return setStatus("पेज पढ़ने के लिए साइट की अनुमति चाहिए।", true);
+  }
+  setStatus("पेज पढ़ रहा है…");
+  try {
+    const res = await send({ type: "read_page" });
+    render(res.state);
+    setStatus(`“${res.state.form_title}” पढ़ लिया — अब सवाल पूछें।`);
+  } catch (e) { setStatus("पेज नहीं पढ़ सका: " + e.message, true); }
+};
 $("btnSlip").onclick = async () => chrome.tabs.create({ url: (await send({ type: "slip_url" })).url });
 $("btnNew").onclick = async () => { if (confirm("नया नागरिक? इस नागरिक का सारा डेटा मिट जाएगा।")) await action("new_citizen"); };
 $("btnFixture").onclick = async () => {
@@ -278,6 +302,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const n = $("notice");
     n.style.display = "block";
     n.textContent = "यह पेज सेव किए गए लेआउट से मेल नहीं खाता — FormBol इसे नहीं भरेगा। फॉर्म हाथ से भरें।";
+  }
+  if (msg.type === "page_unknown" && !state?.page) {
+    const n = $("notice");
+    n.style.display = "block";
+    n.textContent = "FormBol के पास इस फॉर्म का नक्शा नहीं है — “📄 इस पेज का फॉर्म पढ़ें” दबाएँ।";
   }
   if (msg.type === "toggle-listen") { toggleListen(); sendResponse({ ok: true }); }
 });

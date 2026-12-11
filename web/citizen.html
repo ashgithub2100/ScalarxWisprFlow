@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FormBol — नागरिक मोड</title>
+<style>
+  body { font-family: system-ui, "Noto Sans Devanagari", sans-serif; margin: 0; background: #f8fafc; color: #0f172a; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 8px 0; }
+  .note { font-size: 14px; color: #475569; }
+  #talk { width: 100%; font-size: 22px; padding: 18px; border: 0; border-radius: 12px; background: #7c2d12; color: #fff; }
+  #talk.listening { background: #b91c1c; }
+  form { display: flex; gap: 8px; margin: 12px 0; }
+  form input { flex: 1; font-size: 16px; padding: 10px; }
+  form button { font-size: 16px; padding: 10px 14px; }
+  #heard { font-size: 14px; color: #475569; min-height: 1.2em; }
+  #reply { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; margin-top: 8px; }
+  #reply h2 { font-size: 18px; margin: 4px 0 8px; }
+  #reply li { margin: 4px 0; }
+  .hidden { display: none; }
+  #handoff { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; padding: 10px; margin-top: 10px; font-weight: 600; }
+  #source { font-size: 13px; color: #475569; }
+</style>
+</head>
+<body>
+<main>
+  <h1>FormBol — आप किस काम से आए हैं?</h1>
+  <p class="note" id="consent">बटन दबाकर अपने शब्दों में बताइए, जैसे “मुझे बुढ़ापे की पेंशन चाहिए”। आपकी आवाज़ सिर्फ़ लिखने के लिए
+    इस्तेमाल होती है, FormBol उसे सेव नहीं करता। आधार या बैंक नंबर न बोलें।</p>
+  <button id="talk">🎙 बोलिए</button>
+  <form id="typed"><input id="text" placeholder="या यहाँ लिखिए" autocomplete="off"><button>पूछें</button></form>
+  <p id="heard"></p>
+  <div id="handoff" class="hidden">कृपया ई-मित्र संचालक से बात करें।</div>
+  <section id="reply" class="hidden">
+    <h2 id="title"></h2>
+    <p id="say"></p>
+    <div id="lists">
+      <strong>क्या करना है</strong><ol id="steps"></ol>
+      <strong>दस्तावेज़ साथ लाइए</strong> <span class="note">(जो आपके पास है, उस पर निशान लगाइए)</span><ul id="docs"></ul>
+      <p><button id="check">✔ क्या कमी है?</button> <a id="slip" target="_blank">🖨 साथ ले जाने की पर्ची</a></p>
+      <p id="source"></p>
+    </div>
+    <p><button id="again">🔊 फिर से सुनें</button></p>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let health = {}, last = null, rec = null, chunks = [], failures = 0;
+const have = () => [...document.querySelectorAll("#docs input:checked")].map((b) => b.value);
+function slipLink() { if (last?.service) $("slip").href = `/citizen/slip?service=${last.service}&have=${have().join(",")}`; }
+const BrowserSR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+fetch("/health").then((r) => r.json()).then((h) => { health = h; });
+
+function speak(res) {
+  speechSynthesis.cancel();
+  if (res.audio) return new Audio("data:audio/wav;base64," + res.audio).play();
+  const u = new SpeechSynthesisUtterance(res.say);   // no Sarvam key: the browser's Hindi voice
+  u.lang = "hi-IN";
+  speechSynthesis.speak(u);
+}
+
+function show(res) {
+  last = res;
+  $("heard").textContent = res.heard ? "सुना: " + res.heard : "";
+  $("reply").classList.remove("hidden");
+  $("title").textContent = res.title || "";
+  $("say").textContent = res.service ? "" : res.say;
+  $("lists").classList.toggle("hidden", !res.service);
+  $("steps").innerHTML = ""; $("docs").innerHTML = "";
+  for (const s of res.steps || []) $("steps").insertAdjacentHTML("beforeend", "<li></li>"), $("steps").lastChild.textContent = s;
+  (res.documents || []).forEach((d, i) => {
+    const li = document.createElement("li"), box = document.createElement("input");
+    box.type = "checkbox"; box.value = res.document_ids[i]; box.onchange = slipLink;
+    li.append(box, " " + d); $("docs").appendChild(li);
+  });
+  slipLink();
+  $("source").textContent = res.source ? "स्रोत: " + res.source.title : "यह सूची अभी जाँची नहीं गई है (डेमो)।";
+  failures = res.service ? 0 : failures + 1;     // safe failure: twice not understood -> a person
+  $("handoff").classList.toggle("hidden", !(res.escalate || failures >= 2));
+  speak(res);
+}
+
+async function ask(body) {
+  $("heard").textContent = "…";
+  const r = await fetch("/citizen/ask", { method: "POST", body }).catch(() => null);
+  if (!r || !r.ok) { $("heard").textContent = "माफ़ कीजिए, अभी जवाब नहीं मिला। संचालक से बात करें।"; return; }
+  const res = await r.json();
+  if (res.retry) { failures++; $("heard").textContent = res.say; $("handoff").classList.toggle("hidden", failures < 2); speak(res); return; }
+  show(res);
+}
+
+$("typed").onsubmit = (e) => {
+  e.preventDefault();
+  const t = $("text").value.trim();
+  if (!t) return;
+  const f = new FormData(); f.append("text", t); ask(f);
+};
+$("again").onclick = () => last && speak(last);
+$("check").onclick = async () => {
+  const r = await fetch("/citizen/checklist", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ service: last.service, have: have() }) });
+  if (r.ok) { const res = await r.json(); $("say").textContent = res.say; speak(res); }
+};
+
+$("talk").onclick = async () => {
+  if (rec) return rec.stop();
+  speechSynthesis.cancel();
+  if (health.stt === "sarvam") {           // record and send to the server (Sarvam)
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    rec = new MediaRecorder(stream); chunks = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop()); rec = null; reset();
+      const f = new FormData(); f.append("audio", new Blob(chunks, { type: "audio/webm" }), "clip.webm"); ask(f);
+    };
+    rec.start(); setTimeout(() => rec && rec.stop(), 15000);
+  } else if (BrowserSR) {                  // no key: Chrome's own recognition
+    rec = new BrowserSR(); rec.lang = "hi-IN";
+    rec.onresult = (e) => { const f = new FormData(); f.append("text", e.results[0][0].transcript); ask(f); };
+    rec.onend = () => { rec = null; reset(); };
+    rec.start();
+  } else { $("heard").textContent = "इस ब्राउज़र में माइक नहीं चलता, कृपया लिखिए।"; return; }
+  $("talk").className = "listening"; $("talk").textContent = "⏹ सुन रहा है… (रोकने के लिए दबाएँ)";
+};
+function reset() { $("talk").className = ""; $("talk").textContent = "🎙 बोलिए"; }
+</script>
+</body>
+</html>

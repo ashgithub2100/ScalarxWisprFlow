@@ -48,6 +48,14 @@
     }
   }
 
+  function request(win, msg) {   // like chrome.tabs.sendMessage: the first listener that answers wins
+    return new Promise((resolve) => {
+      let done = false;
+      for (const fn of listeners.get(win) || []) fn(msg, {}, (res) => { if (!done) { done = true; resolve(res); } });
+      if (!done) resolve(null);
+    });
+  }
+
   async function broadcast(state, extra = {}) {
     emit(panel().contentWindow, { type: "state", state, ...extra });
     emit(portal().contentWindow, { type: "state", state, adapter: await loadAdapter(), ...extra });
@@ -77,8 +85,23 @@
         return { adapter: a, state };
       }
       case "page_mismatch":
-        emit(panel().contentWindow, { type: "page_mismatch" });
+      case "page_unknown":
+        emit(panel().contentWindow, { type: msg.type });
         return {};
+      case "read_page": {   // page mode: the fill engine reads the form in the portal frame
+        const scan = await request(portal().contentWindow, { type: "scan" });
+        if (!scan?.fields?.length) throw new Error("इस पेज पर भरने लायक कोई फ़ील्ड नहीं मिली");
+        const { sid: id } = await ensureSession();
+        const state = await api(`/session/${id}/page`, { method: "POST", json: scan });
+        await broadcast(state);
+        return { state };
+      }
+      case "page_options": {
+        const { sid: id } = await ensureSession();
+        const state = await api(`/session/${id}/page_options`, { method: "POST", json: { field: msg.field, options: msg.options } });
+        await broadcast(state);
+        return {};
+      }
       case "turn": {
         const { sid: id } = await ensureSession();
         const form = new FormData();

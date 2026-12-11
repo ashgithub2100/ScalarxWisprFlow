@@ -1,4 +1,4 @@
-// Mock e-Mitra portal behaviour: dropdown options come from /data/forms.json,
+// Mock portal behaviour (all demo pages): dropdown options come from /data/forms.json,
 // the tehsil list reloads after a short delay when the district changes
 // (like a real dependent dropdown), and Submit only shows a demo message.
 (async function () {
@@ -23,8 +23,8 @@
     if (sel.dataset.list !== "tehsil") fill(sel, lists[sel.dataset.list] || []);
   }
 
-  const district = document.getElementById("ddlDistrict");
-  const tehsil = document.getElementById("ddlTehsil");
+  const district = document.querySelector('select[data-list="district"]');
+  const tehsil = document.querySelector('select[data-list="tehsil"]');
   if (district && tehsil) {
     fill(tehsil, [], "-- पहले जिला चुनें --");
     district.addEventListener("change", () => {
@@ -38,7 +38,7 @@
     });
   }
 
-  document.getElementById("frmApplication").addEventListener("submit", (e) => {
+  document.querySelector("form").addEventListener("submit", (e) => {
     e.preventDefault();
     const msg = document.getElementById("submitMsg");
     msg.textContent = "आवेदन जमा हुआ (डेमो — कुछ भी कहीं नहीं भेजा गया)।";

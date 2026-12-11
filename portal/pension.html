@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Old Age Pension Application — mock portal</title>
+<link rel="stylesheet" href="portal.css">
+<style>
+  /* built like a newer single-page app: English labels wrapping inputs, no ids, coded option values */
+  .field { display: block; margin: 12px 0; font-size: 14px; }
+  .field > span { display: block; margin-bottom: 4px; font-weight: 600; }
+  .field input, .field select { width: 100%; box-sizing: border-box; }
+  fieldset { border: 1px solid #ddd; margin: 12px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Social Security Pension (mock portal) — Old Age Pension / वृद्धावस्था पेंशन</h1>
+  <p>Demo page, not a real government portal. Nothing is sent anywhere. FormBol has no map for this page: press “📄 इस पेज का फॉर्म पढ़ें” in the panel.</p>
+</header>
+<main>
+  <form autocomplete="off">
+    <h2>Old Age Pension — New Application</h2>
+    <label class="field"><span>Applicant Name *</span><input name="applicantName" required></label>
+    <label class="field"><span>Father / Husband Name *</span><input name="guardianName" required></label>
+    <label class="field"><span>Age (years) *</span><input type="number" name="age" required></label>
+    <fieldset><legend>Marital Status *</legend>
+      <label><input type="radio" name="marital" value="M"> Married</label>
+      <label><input type="radio" name="marital" value="W"> Widow / Widower</label>
+      <label><input type="radio" name="marital" value="S"> Single</label>
+    </fieldset>
+    <label class="field"><span>District *</span>
+      <select name="districtCode" required>
+        <option value="0">--Select District--</option>
+        <option value="101">जोधपुर / Jodhpur</option>
+        <option value="102">जयपुर / Jaipur</option>
+        <option value="103">बाड़मेर / Barmer</option>
+      </select></label>
+    <label class="field"><span>Village / Ward *</span><input name="village" required></label>
+    <label class="field"><span>Annual family income (₹) *</span><input name="income" inputmode="numeric" required></label>
+    <label class="field"><span>Mobile Number *</span><input type="tel" name="mobile" required></label>
+    <label class="field"><span>Bank Name *</span>
+      <select name="bank" required>
+        <option value="">--Select--</option>
+        <option value="SBI">State Bank of India</option>
+        <option value="BOB">Bank of Baroda</option>
+        <option value="PNB">Punjab National Bank</option>
+      </select></label>
+    <label class="field"><span>Bank Account Number *</span><input name="accountNo" required></label>
+    <label class="field"><span>IFSC Code *</span><input name="ifsc" required></label>
+    <label class="field"><span>Jan Aadhaar ID</span><input name="janAadhaar"></label>
+    <p><label><input type="checkbox" name="declaration"> I declare that the above information is true.</label></p>
+    <div class="actions">
+      <button type="submit">Submit Application</button>
+      <span id="submitMsg" hidden></span>
+    </div>
+  </form>
+</main>
+<script src="portal.js"></script>
+</body>
+</html>

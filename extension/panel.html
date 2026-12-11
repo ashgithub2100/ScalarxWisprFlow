@@ -33,6 +33,7 @@
   details pre { white-space: pre-wrap; font-size: 11px; background: #f8fafc; padding: 6px; max-height: 200px; overflow: auto; }
   .hidden { display: none !important; }
   .ok { color: var(--green); }
+  #pageInfo { margin-top: 8px; font-size: 12px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -55,7 +56,9 @@
       </div>
       <div class="row" style="margin-top:8px">
         <button id="btnOpenNext" class="hidden">अगला फॉर्म खोलें</button>
+        <button id="btnReadPage" title="खुले टैब का फॉर्म पढ़कर भरें (कोई भी पोर्टल)">📄 इस पेज का फॉर्म पढ़ें</button>
       </div>
+      <div id="pageInfo" class="hidden"></div>
     </section>
 
     <section>

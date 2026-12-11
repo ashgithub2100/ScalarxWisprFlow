@@ -30,6 +30,13 @@
     <h1>FormBol <span>— बोलकर फॉर्म भरें</span></h1>
     <p>Left: mock e-Mitra caste certificate form (demo only, nothing is sent anywhere). Right: the FormBol side panel.
       Give consent, then speak (🎙 or Alt+Shift+M), type an answer, or open the debug drawer and play fixtures 1-12.</p>
+    <p>Form: <select id="pick" onchange="document.getElementById('portal').src=this.value">
+      <option value="/portal/caste.html">जाति प्रमाण पत्र (mapped)</option>
+      <option value="/portal/income.html">आय प्रमाण पत्र (mapped)</option>
+      <option value="/portal/domicile.html">मूल निवास प्रमाण पत्र (read the page)</option>
+      <option value="/portal/pension.html">Old age pension (read the page)</option>
+      <option value="/portal/scholarship.html">Scholarship (read the page)</option>
+    </select> For a "read the page" form, press 📄 in the panel first.</p>
     <p id="engines"></p>
   </header>
   <main>

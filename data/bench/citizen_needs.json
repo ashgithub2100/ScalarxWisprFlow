@@ -1,0 +1,33 @@
+{
+  "_note": "Test bench for citizen mode: how citizens might say what they need (Hindi, Hinglish, Rajasthani-flavoured, typed Latin). Written by the team, not recorded from real citizens: replace and extend with real counter phrases. expect null = should be handed to a person.",
+  "cases": [
+    {"said": "मुझे बुढ़ापे की पेंशन चाहिए", "expect": "old_age_pension"},
+    {"said": "बाबा की पेंशन का फॉर्म भरना है", "expect": "old_age_pension"},
+    {"said": "माँ साठ साल की हो गई, पेंशन बंधवानी है", "expect": "old_age_pension"},
+    {"said": "बुजुर्ग पेंशन", "expect": "old_age_pension"},
+    {"said": "old age pension ka form", "expect": "old_age_pension"},
+    {"said": "म्हारी माँ री पेंशन करवाणी है", "expect": "old_age_pension"},
+    {"said": "बेटी के लिए छात्रवृत्ति", "expect": "scholarship"},
+    {"said": "कॉलेज का वजीफा भरना है", "expect": "scholarship"},
+    {"said": "scholarship form bharna hai", "expect": "scholarship"},
+    {"said": "बच्चे की स्कॉलरशिप", "expect": "scholarship"},
+    {"said": "छोरी री पढ़ाई रो वजीफो", "expect": "scholarship"},
+    {"said": "जाति प्रमाण पत्र बनवाना है", "expect": "caste_certificate"},
+    {"said": "जाति का सर्टिफिकेट चाहिए", "expect": "caste_certificate"},
+    {"said": "caste certificate banwana hai", "expect": "caste_certificate"},
+    {"said": "बेटे का कास्ट सर्टिफिकेट", "expect": "caste_certificate"},
+    {"said": "आय प्रमाण पत्र चाहिए", "expect": "income_certificate"},
+    {"said": "इनकम सर्टिफिकेट बनवाना है", "expect": "income_certificate"},
+    {"said": "कमाई का सर्टिफिकेट", "expect": "income_certificate"},
+    {"said": "पेंशन के लिए आय प्रमाण चाहिए", "expect": "income_certificate"},
+    {"said": "मूल निवास प्रमाण पत्र", "expect": "domicile_certificate"},
+    {"said": "डोमिसाइल बनवाना है", "expect": "domicile_certificate"},
+    {"said": "राजस्थान का निवासी होने का कागज़", "expect": "domicile_certificate"},
+    {"said": "bonafide certificate chahiye", "expect": "domicile_certificate"},
+    {"said": "मेरा राशन कार्ड में नाम जुड़वाना है", "expect": null},
+    {"said": "बिजली का बिल जमा करना है", "expect": null},
+    {"said": "खेत की जमाबंदी चाहिए", "expect": null},
+    {"said": "पासपोर्ट बनवाना है", "expect": null},
+    {"said": "नमस्ते", "expect": null}
+  ]
+}
