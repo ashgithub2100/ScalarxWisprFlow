@@ -60,6 +60,7 @@ class Session:
     started_at: float | None = None
     last_seen: float = field(default_factory=time.time)
     turns: list[dict] = field(default_factory=list)                  # last few turns for the panel
+    page: dict | None = None                                         # page mode: the form read off any page (scan.py)
 
     def touch(self) -> None:
         self.last_seen = time.time()
@@ -204,6 +205,17 @@ def normalise(catalog: Catalog, session: Session, field_id: str, raw: str, sourc
         if m.status == "suggest":
             return FieldValue(m.option["value"], m.option["label"], source, False, "confirm", raw)
         return FieldValue("", raw, source, False, "not_in_list", raw)
+    if ftype == "pincode":
+        digits = _digits(raw)
+        ok = len(digits) == 6 and digits[0] != "0"
+        return FieldValue(digits, digits, source, ok, "" if ok else "invalid_pincode", raw)
+    if ftype == "email":
+        value = re.sub(r"\s+", "", raw.lower().replace(" at the rate ", "@").replace(" at ", "@").replace(" dot ", "."))
+        ok = bool(re.fullmatch(r"[\w.+-]+@[\w-]+(\.[\w-]+)+", value))
+        return FieldValue(value, value, source, ok, "" if ok else "invalid_email", raw)
+    if ftype == "free_text":  # addresses, courses, institutions: digits allowed
+        ok = 0 < len(raw) <= 200
+        return FieldValue(raw, raw, source, ok, "" if ok else "invalid_text", raw)
     # plain text (names, village)
     ok = 0 < len(raw) <= 80 and not _digits(raw)
     return FieldValue(raw, raw, source, ok, "" if ok else "invalid_text", raw)
@@ -388,6 +400,7 @@ def stats(catalog: Catalog, session: Session) -> dict:
 def state_for(catalog: Catalog, session: Session) -> dict:
     """Everything the extension needs to render the panel and fill the page."""
     form_id = session.active_form
+    page = session.page if session.page and session.page["form_id"] == form_id else None
     return {
         "session_id": session.id,
         "consent": session.consent,
@@ -402,4 +415,9 @@ def state_for(catalog: Catalog, session: Session) -> dict:
         "question": next_question(catalog, session),
         "stats": stats(catalog, session),
         "turns": session.turns[-4:],
+        "page": {"map": page["map"], "signature": page["signature"], "url": page["url"],
+                 "page_title": page["form"]["page_title"], "service": page["form"]["service"],
+                 "known": len(page["known"]), "total": len(page["form"]["fields"]),
+                 "operator_fields": [catalog.field(f)["label"] for f in page["form"]["fields"] if page["map"][f]["manual_only"]],
+                 "skipped": page["skipped"]} if page else None,
     }

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>छात्रवृत्ति आवेदन / Scholarship Application — mock portal</title>
+<link rel="stylesheet" href="portal.css">
+<style>
+  /* built like a Bootstrap form: many fields have only a placeholder, no label */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid input, .grid select { width: 100%; box-sizing: border-box; }
+  .hint { font-size: 12px; color: #666; }
+</style>
+</head>
+<body>
+<header>
+  <h1>छात्रवृत्ति पोर्टल (मॉक) — Post Matric Scholarship</h1>
+  <p>डेमो पेज: असली पोर्टल नहीं। कोई डेटा कहीं नहीं भेजा जाता। पैनल में “📄 इस पेज का फॉर्म पढ़ें” दबाएँ।</p>
+</header>
+<main>
+  <form autocomplete="off">
+    <h2>छात्रवृत्ति आवेदन / Scholarship Application</h2>
+    <div class="grid">
+      <input id="studentName" placeholder="Student Name *" required>
+      <input id="fatherName" placeholder="Father's Name *" required>
+      <input id="motherName" placeholder="Mother's Name">
+      <input id="dob" placeholder="Date of Birth (DD/MM/YYYY) *" required>
+      <select id="gender" aria-label="Gender" required>
+        <option value="">Gender</option><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option>
+      </select>
+      <select id="category" aria-label="Category" required>
+        <option value="">Category</option><option value="SC">SC</option><option value="ST">ST</option><option value="OBC">OBC</option><option value="GEN">General</option>
+      </select>
+      <input id="institute" placeholder="Institution Name *" required>
+      <select id="course" aria-label="Course" required>
+        <option value="">Course</option><option value="BA">B.A.</option><option value="BSC">B.Sc.</option><option value="BCOM">B.Com.</option><option value="ITI">ITI</option>
+      </select>
+      <input id="marks" type="number" placeholder="Previous class marks (%) *" required>
+      <input id="income" placeholder="Annual Family Income (₹) *" required>
+      <input id="mobile" type="tel" placeholder="Mobile Number *" required>
+      <input id="email" type="email" placeholder="Email">
+      <input id="janaadhaar" placeholder="Jan Aadhaar No.">
+      <input id="acct" placeholder="Bank Account Number *" required>
+    </div>
+    <p class="hint">अंकतालिका, फीस रसीद और आय प्रमाण पत्र अगली स्क्रीन पर अपलोड होंगे।</p>
+    <div class="actions">
+      <button type="submit">Save &amp; Continue</button>
+      <span id="submitMsg" hidden></span>
+    </div>
+  </form>
+</main>
+<script src="portal.js"></script>
+</body>
+</html>

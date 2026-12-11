@@ -1,23 +1,24 @@
 {
   "_note": "Single source of truth per form (STRUCT-1): field ids/types, Hindi questions, document rules. Site adapters map these field ids to page selectors. Field labels and dropdown values are DEMO values: replace them with the real portal's once operator access arrives (PORTAL-1).",
   "fields": {
-    "applicant_name": {"type": "text", "label": "आवेदक का नाम", "keywords": ["आवेदक", "मेरा नाम", "अपना नाम"], "question": "आवेदक का पूरा नाम बताइए।", "spoken": true},
-    "father_name": {"type": "text", "label": "पिता का नाम", "keywords": ["पिता", "पापा", "pita", "father"], "question": "पिता जी का नाम बताइए।", "spoken": true},
-    "mother_name": {"type": "text", "label": "माता का नाम", "keywords": ["माता", "माँ", "मां", "mata", "mother"], "question": "माता जी का नाम बताइए।", "spoken": true},
-    "gender": {"type": "select", "label": "लिंग", "keywords": ["लिंग", "gender"], "question": "आवेदक महिला हैं या पुरुष?", "spoken": true, "options": "gender"},
-    "date_of_birth": {"type": "date", "label": "जन्म तिथि", "keywords": ["जन्म", "तारीख", "तिथि", "janm", "birth"], "question": "जन्म की तारीख बताइए।", "spoken": true},
-    "caste": {"type": "select", "label": "जाति", "keywords": ["जाति", "jati", "caste"], "question": "आपकी जाति क्या है?", "spoken": true, "options": "caste"},
-    "village_ward": {"type": "text", "label": "गाँव / वार्ड", "keywords": ["गाँव", "गांव", "वार्ड", "gaon", "village"], "question": "आप किस गाँव या वार्ड में रहते हैं?", "spoken": true},
-    "district": {"type": "select", "label": "जिला", "keywords": ["जिला", "जिले", "zila", "district"], "question": "आपका जिला कौन सा है?", "spoken": true, "options": "district"},
-    "tehsil": {"type": "select", "label": "तहसील", "keywords": ["तहसील", "tehsil"], "question": "आपकी तहसील कौन सी है?", "spoken": true, "options": "tehsil", "depends_on": "district"},
-    "jan_aadhaar_no": {"type": "id_number", "label": "जन आधार संख्या", "keywords": ["जन आधार", "आधार"], "question": null, "spoken": false},
-    "mobile": {"type": "mobile", "label": "मोबाइल नंबर", "keywords": ["मोबाइल", "फोन", "नंबर", "mobile", "phone"], "question": "मोबाइल नंबर बताइए।", "spoken": true},
-    "annual_income": {"type": "integer", "label": "वार्षिक आय (₹)", "keywords": ["आय", "आमदनी", "कमाई", "income"], "question": "परिवार की सालाना आमदनी कितनी है?", "spoken": true},
-    "income_source": {"type": "select", "label": "आय का स्रोत", "keywords": ["स्रोत", "काम", "धंधा", "source"], "question": "आमदनी किस काम से होती है?", "spoken": true, "options": "income_source"}
+    "applicant_name": {"type": "text", "label": "आवेदक का नाम", "keywords": ["आवेदक", "मेरा नाम", "अपना नाम", "applicant", "name of applicant", "full name", "student name"], "question": "आवेदक का पूरा नाम बताइए।", "spoken": true},
+    "father_name": {"type": "text", "label": "पिता का नाम", "keywords": ["पिता", "पापा", "pita", "father", "father's name", "fathers name", "पिता/पति"], "question": "पिता जी का नाम बताइए।", "spoken": true},
+    "mother_name": {"type": "text", "label": "माता का नाम", "keywords": ["माता", "माँ", "मां", "mata", "mother", "mother's name"], "question": "माता जी का नाम बताइए।", "spoken": true},
+    "gender": {"type": "select", "label": "लिंग", "keywords": ["लिंग", "gender", "sex"], "question": "आवेदक महिला हैं या पुरुष?", "spoken": true, "options": "gender"},
+    "date_of_birth": {"type": "date", "label": "जन्म तिथि", "keywords": ["जन्म", "तारीख", "तिथि", "janm", "birth", "date of birth", "dob", "जन्मतिथि"], "question": "जन्म की तारीख बताइए।", "spoken": true},
+    "caste": {"type": "select", "label": "जाति", "keywords": ["जाति", "jati", "caste", "caste name"], "question": "आपकी जाति क्या है?", "spoken": true, "options": "caste"},
+    "village_ward": {"type": "text", "label": "गाँव / वार्ड", "keywords": ["गाँव", "गांव", "वार्ड", "gaon", "village", "ward no", "gram", "ग्राम", "मोहल्ला"], "question": "आप किस गाँव या वार्ड में रहते हैं?", "spoken": true},
+    "district": {"type": "select", "label": "जिला", "keywords": ["जिला", "जिले", "zila", "district", "जनपद"], "question": "आपका जिला कौन सा है?", "spoken": true, "options": "district"},
+    "tehsil": {"type": "select", "label": "तहसील", "keywords": ["तहसील", "tehsil", "tahsil", "taluka"], "question": "आपकी तहसील कौन सी है?", "spoken": true, "options": "tehsil", "depends_on": "district"},
+    "jan_aadhaar_no": {"type": "id_number", "label": "जन आधार संख्या", "keywords": ["जन आधार", "आधार", "jan aadhaar", "janaadhaar"], "question": null, "spoken": false},
+    "mobile": {"type": "mobile", "label": "मोबाइल नंबर", "keywords": ["मोबाइल", "फोन", "नंबर", "mobile", "phone", "mobile no", "contact no"], "question": "मोबाइल नंबर बताइए।", "spoken": true},
+    "annual_income": {"type": "integer", "label": "वार्षिक आय (₹)", "keywords": ["आय", "आमदनी", "कमाई", "income", "annual income", "family income", "सालाना"], "question": "परिवार की सालाना आमदनी कितनी है?", "spoken": true},
+    "income_source": {"type": "select", "label": "आय का स्रोत", "keywords": ["स्रोत", "काम", "धंधा", "source", "source of income"], "question": "आमदनी किस काम से होती है?", "spoken": true, "options": "income_source"}
   },
   "forms": {
     "caste_certificate": {
       "title": "जाति प्रमाण पत्र (नया आवेदन)",
+      "match": ["जाति प्रमाण", "caste certificate", "jati praman"],
       "fields": ["applicant_name", "father_name", "mother_name", "gender", "date_of_birth", "caste", "village_ward", "district", "tehsil", "jan_aadhaar_no", "mobile"],
       "required": ["applicant_name", "father_name", "gender", "date_of_birth", "caste", "village_ward", "district", "tehsil", "mobile"],
       "documents": [
@@ -30,6 +31,7 @@
     },
     "income_certificate": {
       "title": "आय प्रमाण पत्र (नया आवेदन)",
+      "match": ["आय प्रमाण", "income certificate", "aay praman"],
       "fields": ["applicant_name", "father_name", "mother_name", "gender", "date_of_birth", "village_ward", "district", "tehsil", "jan_aadhaar_no", "mobile", "annual_income", "income_source"],
       "required": ["applicant_name", "father_name", "gender", "date_of_birth", "village_ward", "district", "tehsil", "mobile", "annual_income", "income_source"],
       "documents": [
@@ -39,6 +41,40 @@
         {"id": "affidavit", "label": "शपथ पत्र"}
       ],
       "next_form": null
+    }
+  },
+  "services": {
+    "_note": "Page mode (a form FormBol reads off any page): when the page's title matches a service, its documents become the checklist. DEMO lists, not official: check each against the department's own page before relying on it.",
+    "domicile_certificate": {
+      "title": "मूल निवास प्रमाण पत्र",
+      "match": ["मूल निवास", "domicile", "bonafide", "niwas"],
+      "documents": [
+        {"id": "aadhaar", "label": "आधार / जन आधार"},
+        {"id": "ration_card", "label": "राशन कार्ड"},
+        {"id": "residence_proof", "label": "निवास का प्रमाण (बिजली बिल / मतदाता सूची / स्कूल रिकॉर्ड)"},
+        {"id": "affidavit", "label": "शपथ पत्र"}
+      ]
+    },
+    "old_age_pension": {
+      "title": "वृद्धावस्था पेंशन",
+      "match": ["वृद्धावस्था", "old age pension"],
+      "documents": [
+        {"id": "aadhaar", "label": "आधार / जन आधार"},
+        {"id": "age_proof", "label": "उम्र का प्रमाण"},
+        {"id": "bank_passbook", "label": "बैंक पासबुक"},
+        {"id": "income_proof", "label": "आय का प्रमाण"}
+      ]
+    },
+    "scholarship": {
+      "title": "छात्रवृत्ति",
+      "match": ["छात्रवृत्ति", "scholarship"],
+      "documents": [
+        {"id": "aadhaar", "label": "आधार / जन आधार"},
+        {"id": "marksheet", "label": "पिछली कक्षा की अंकतालिका"},
+        {"id": "fee_receipt", "label": "फीस की रसीद"},
+        {"id": "income_certificate_doc", "label": "आय प्रमाण पत्र"},
+        {"id": "bank_passbook", "label": "बैंक पासबुक"}
+      ]
     }
   },
   "option_lists": {

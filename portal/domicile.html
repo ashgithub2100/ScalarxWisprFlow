@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>मूल निवास प्रमाण पत्र — मॉक पोर्टल</title>
+<link rel="stylesheet" href="portal.css">
+<style>
+  /* built like an older ASP.NET portal: labels in table cells, generated ids */
+  table.frm { width: 100%; border-collapse: collapse; }
+  table.frm td { padding: 6px; border-bottom: 1px solid #eee; vertical-align: middle; }
+  table.frm td:first-child { width: 42%; font-size: 14px; }
+  .captcha { font-family: monospace; letter-spacing: 4px; background: #ddd; padding: 4px 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ई-मित्र (मॉक पोर्टल) — मूल निवास प्रमाण पत्र / Domicile Certificate</h1>
+  <p>डेमो पेज: यह असली सरकारी पोर्टल नहीं है। कोई डेटा कहीं नहीं भेजा जाता। FormBol के पास इस पेज का नक्शा नहीं है — पैनल में “📄 इस पेज का फॉर्म पढ़ें” दबाएँ।</p>
+</header>
+<main>
+  <form id="aspnetForm" name="aspnetForm" autocomplete="off">
+    <h2>मूल निवास प्रमाण पत्र हेतु आवेदन</h2>
+    <table class="frm">
+      <tr><td>आवेदक का नाम / Applicant Name <span style="color:#b00">*</span></td>
+          <td><input name="ctl00$ContentPlaceHolder1$txtName" id="ctl00_ContentPlaceHolder1_txtName" required></td></tr>
+      <tr><td>पिता/पति का नाम / Father's/Husband's Name <span style="color:#b00">*</span></td>
+          <td><input name="ctl00$ContentPlaceHolder1$txtFName" id="ctl00_ContentPlaceHolder1_txtFName" required></td></tr>
+      <tr><td>लिंग / Gender *</td>
+          <td><label><input type="radio" name="ctl00$ContentPlaceHolder1$rblGender" value="1"> पुरुष</label>
+              <label><input type="radio" name="ctl00$ContentPlaceHolder1$rblGender" value="2"> महिला</label>
+              <label><input type="radio" name="ctl00$ContentPlaceHolder1$rblGender" value="3"> अन्य</label></td></tr>
+      <tr><td>जन्म तिथि / Date of Birth *</td>
+          <td><input type="date" name="ctl00$ContentPlaceHolder1$txtDOB" id="ctl00_ContentPlaceHolder1_txtDOB" required></td></tr>
+      <tr><td>जिला / District *</td>
+          <td><select name="ctl00$ContentPlaceHolder1$ddlDist" id="ctl00_ContentPlaceHolder1_ddlDist" data-list="district" required></select></td></tr>
+      <tr><td>तहसील / Tehsil *</td>
+          <td><select name="ctl00$ContentPlaceHolder1$ddlTeh" id="ctl00_ContentPlaceHolder1_ddlTeh" data-list="tehsil" required></select></td></tr>
+      <tr><td>ग्राम / वार्ड *</td>
+          <td><input name="ctl00$ContentPlaceHolder1$txtVillage" id="ctl00_ContentPlaceHolder1_txtVillage" required></td></tr>
+      <tr><td>पूरा पता / Full Address *</td>
+          <td><textarea name="ctl00$ContentPlaceHolder1$txtAddr" id="ctl00_ContentPlaceHolder1_txtAddr" rows="2" required></textarea></td></tr>
+      <tr><td>पिन कोड / PIN Code *</td>
+          <td><input name="ctl00$ContentPlaceHolder1$txtPin" id="ctl00_ContentPlaceHolder1_txtPin" maxlength="6" required></td></tr>
+      <tr><td>राजस्थान में कितने वर्षों से निवास / Years of residence in Rajasthan *</td>
+          <td><input type="number" name="ctl00$ContentPlaceHolder1$txtYears" id="ctl00_ContentPlaceHolder1_txtYears" required></td></tr>
+      <tr><td>आधार संख्या / Aadhaar No.</td>
+          <td><input name="ctl00$ContentPlaceHolder1$txtAadhaar" id="ctl00_ContentPlaceHolder1_txtAadhaar" maxlength="12"></td></tr>
+      <tr><td>मोबाइल नंबर / Mobile No. *</td>
+          <td><input name="ctl00$ContentPlaceHolder1$txtMobile" id="ctl00_ContentPlaceHolder1_txtMobile" maxlength="10" required></td></tr>
+      <tr><td>ई-मेल / Email</td>
+          <td><input name="ctl00$ContentPlaceHolder1$txtEmail" id="ctl00_ContentPlaceHolder1_txtEmail"></td></tr>
+      <tr><td>निवास प्रमाण अपलोड करें</td>
+          <td><input type="file" name="ctl00$ContentPlaceHolder1$fuProof"></td></tr>
+      <tr><td>कैप्चा / Captcha <span class="captcha">7X4QK</span></td>
+          <td><input name="ctl00$ContentPlaceHolder1$txtCaptcha" id="ctl00_ContentPlaceHolder1_txtCaptcha"></td></tr>
+    </table>
+    <p><label><input type="checkbox" name="ctl00$ContentPlaceHolder1$chkDecl"> मैं घोषणा करता/करती हूँ कि दी गई जानकारी सत्य है।</label></p>
+    <div class="actions">
+      <button type="submit" id="ctl00_ContentPlaceHolder1_btnSubmit">आवेदन जमा करें</button>
+      <span id="submitMsg" hidden></span>
+    </div>
+  </form>
+</main>
+<script src="portal.js"></script>
+</body>
+</html>

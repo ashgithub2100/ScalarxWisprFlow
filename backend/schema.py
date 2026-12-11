@@ -7,7 +7,7 @@ one website; an adapter that misses a field used by its forms fails to load.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,6 +24,7 @@ class Catalog:
     fields: dict
     forms: dict
     option_lists: dict
+    services: dict = field(default_factory=dict)
 
     def form(self, form_id: str) -> dict:
         if form_id not in self.forms:
@@ -40,6 +41,11 @@ class Catalog:
     def spoken_fields(self, form_id: str) -> list[str]:
         return [f for f in self.form(form_id)["fields"] if self.fields[f].get("spoken")]
 
+    def extended(self, fields: dict, forms: dict, option_lists: dict) -> "Catalog":
+        """A copy with a page-mode form added (its field defs win over the shared ones)."""
+        return Catalog(fields={**self.fields, **fields}, forms={**self.forms, **forms},
+                       option_lists={**self.option_lists, **option_lists}, services=self.services)
+
 
 def load_catalog(data_dir: Path = DATA_DIR) -> Catalog:
     forms = json.loads((data_dir / "forms.json").read_text(encoding="utf-8"))
@@ -50,7 +56,11 @@ def load_catalog(data_dir: Path = DATA_DIR) -> Catalog:
         for fid in form["fields"] + form["required"]:
             if fid not in forms["fields"]:
                 raise ValueError(f"form {form_id} uses unknown field {fid}")
-    return Catalog(fields=forms["fields"], forms=forms["forms"], option_lists=option_lists)
+    services = {k: v for k, v in forms.get("services", {}).items() if not k.startswith("_")}
+    for form_id, form in forms["forms"].items():  # the hand-mapped forms double as services
+        if form.get("match"):
+            services.setdefault(form_id, {"title": form["title"], "match": form["match"], "documents": form["documents"]})
+    return Catalog(fields=forms["fields"], forms=forms["forms"], option_lists=option_lists, services=services)
 
 
 def validate_adapter(adapter: dict, catalog: Catalog) -> None:

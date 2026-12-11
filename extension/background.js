@@ -53,15 +53,40 @@ async function ensureSession() {
   return { sid: state.session_id, state };
 }
 
+async function pageTabs() {
+  const { pageTabs: ids } = await chrome.storage.session.get("pageTabs");
+  return ids || [];
+}
+
 async function broadcast(state, extra = {}) {
   chrome.runtime.sendMessage({ type: "state", state, ...extra }).catch(() => {});  // panel may be closed
   const all = await loadAdapters();
   const patterns = Object.values(all).flatMap((a) => a.url_patterns);
   const tabs = await chrome.tabs.query({ url: patterns });
+  const sent = new Set();
   for (const tab of tabs) {
     const adapter = await adapterFor(tab.url);
+    sent.add(tab.id);
     chrome.tabs.sendMessage(tab.id, { type: "state", state, adapter, ...extra }).catch(() => {});
   }
+  for (const id of await pageTabs()) {   // tabs where the operator had FormBol read the page
+    if (!sent.has(id)) chrome.tabs.sendMessage(id, { type: "state", state, adapter: null, ...extra }).catch(() => {});
+  }
+}
+
+async function readPage() {
+  // Page mode: read the form on the operator's current tab. The panel asked for site access first.
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!tab || !/^https?:/.test(tab.url || "")) throw new Error("इस टैब पर कोई वेब फॉर्म नहीं है");
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+  const scan = await chrome.tabs.sendMessage(tab.id, { type: "scan" });
+  if (!scan?.fields?.length) throw new Error("इस पेज पर भरने लायक कोई फ़ील्ड नहीं मिली");
+  const { sid } = await ensureSession();
+  const state = await api(`/session/${sid}/page`, { method: "POST", json: scan });
+  const ids = (await pageTabs()).filter((id) => id !== tab.id);
+  await chrome.storage.session.set({ pageTabs: [...ids, tab.id].slice(-5) });
+  await broadcast(state);
+  return { state };
 }
 
 function b64ToBlob(b64, mime) {
@@ -89,8 +114,17 @@ async function handle(msg, sender) {
       return { adapter, state };
     }
     case "page_mismatch":
-      chrome.runtime.sendMessage({ type: "page_mismatch", url: sender.tab.url }).catch(() => {});
+    case "page_unknown":
+      chrome.runtime.sendMessage({ type: msg.type, url: sender.tab.url }).catch(() => {});
       return {};
+    case "read_page":
+      return readPage();
+    case "page_options": {   // a dependent dropdown on a read page loaded its options
+      const { sid } = await ensureSession();
+      const state = await api(`/session/${sid}/page_options`, { method: "POST", json: { field: msg.field, options: msg.options } });
+      await broadcast(state);
+      return {};
+    }
     case "turn": {
       const { sid } = await ensureSession();
       const form = new FormData();

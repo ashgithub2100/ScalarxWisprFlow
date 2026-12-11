@@ -24,7 +24,8 @@ FastAPI backend on 127.0.0.1:8000
   3. Checks ................. caste/district matching, date/mobile validators, document risks
         │  field values + risks
         ▼
-Content script fills the mock e-Mitra page and disables Submit while a risk is open
+Content script fills the mock e-Mitra page and disables Submit while a risk is open,
+or fills any other application page after the operator presses 📄 (page mode, below)
 ```
 
 ## About Wispr Flow
@@ -161,8 +162,9 @@ What to look for in the 12-step script:
 | `backend/rules.py` | Value ownership, option matching, validators, risks, next question |
 | `backend/pipeline.py` | Sarvam STT → Claude (or rules) → field values; timeouts, 6 s turn deadline, replay |
 | `backend/app.py` | FastAPI routes, slip page, mock portal hosting |
+| `backend/scan.py` | Page mode: turns the fields read off any form page into questions FormBol can ask and fill |
 | `extension/` | MV3 side panel, background (all backend calls), content-script fill engine, site adapters |
-| `portal/` | Mock e-Mitra pages (demo only) |
+| `portal/` | Mock pages (demo only): caste and income (hand-mapped), domicile, old age pension and scholarship (page mode) |
 | `web/` | Web demo at `/`: runs the extension's panel and fill engine in two frames, with a shim for the `chrome.*` APIs |
 | `Dockerfile`, `docker-compose.yml` | One-command start on port 8000; `.github/workflows/docker.yml` checks it on every push |
 
@@ -175,12 +177,31 @@ What to look for in the 12-step script:
   through Chrome's recognition; the consent line read to the citizen names which one. ID numbers (Aadhaar / Jan Aadhaar) are never filled by voice or read aloud.
 - API keys stay in `.env` on the laptop, never in the extension.
 
-## Real portal (next step)
+## Any application page (page mode)
 
-Add `extension/adapters/real_portal.json` (same shape as `mock_portal.json`, with
-`"block_submit": false`) once an operator gives access, add its id in `background.js`,
-and grant the optional host permission when prompted. An adapter missing any field fails to load.
-Still open: Sarvam accuracy on real kiosk voices, the official caste list, and the real form's fields.
+FormBol no longer needs a hand-written adapter for every form. On a page it has no map for,
+the operator presses **📄 इस पेज का फॉर्म पढ़ें** in the side panel:
+
+1. Chrome asks once for permission to read pages (the extension's optional host permission).
+2. The extension reads the form on the open tab: each field's label (from `<label>`, aria,
+   table cell, legend or placeholder), its type, dropdown and radio options, and whether it is required.
+3. `backend/scan.py` matches fields FormBol already knows (name, father's name, date of birth,
+   district...) so their Hindi questions and checks carry over, writes a Hindi question for the
+   rest, uses the page's own dropdown values, and picks a document checklist when the page
+   title names a known service. With `ANTHROPIC_API_KEY` set, Claude improves the questions for English labels.
+4. Answers are filled as they come. Dropdowns that load later (tehsil after district) are re-read.
+
+What page mode never does: read or fill passwords, OTP, CAPTCHA or login fields; file uploads;
+tick boxes (declarations stay with the operator); ID and bank numbers (shown, typed by the operator);
+press Submit; or move to another page. It reads the main page only, not forms inside an iframe.
+
+Try it in the web demo: pick **मूल निवास**, **Old Age Pension** or **छात्रवृत्ति** above the
+portal and press 📄. These three mock pages are built in different styles (table layout with
+generated ids, English labels with coded values, placeholder-only fields).
+
+On a real portal: sign in yourself as usual, open the application form, then press 📄.
+Real portals have not been tested yet. Still open: Sarvam accuracy on real kiosk voices,
+the official caste list, and each real portal's quirks.
 
 ## License
 
