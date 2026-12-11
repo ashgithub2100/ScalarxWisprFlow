@@ -39,10 +39,10 @@ def test_consent_required_then_typed_turns_fill_and_risks_block(client):
     st = client.post(f"/session/{sid}/turn", data={"text": "सुनीता"}).json()["state"]
     assert st["fields"]["applicant_name"]["display"] == "सुनीता"
     assert st["question"]["field"] == "father_name"
-    assert any(r["id"] == "missing_doc:aadhaar" for r in st["risks"])
-    st = client.post(f"/session/{sid}/override", json={"risk": "missing_doc:aadhaar", "reason": "verified_manually"}).json()
-    assert not any(r["id"] == "missing_doc:aadhaar" for r in st["risks"])
-    assert client.post(f"/session/{sid}/override", json={"risk": "missing_doc:aadhaar", "reason": "because"}).status_code == 400
+    assert any(r["id"] == "missing_doc:photo" for r in st["risks"])
+    st = client.post(f"/session/{sid}/override", json={"risk": "missing_doc:photo", "reason": "verified_manually"}).json()
+    assert not any(r["id"] == "missing_doc:photo" for r in st["risks"])
+    assert client.post(f"/session/{sid}/override", json={"risk": "missing_doc:photo", "reason": "because"}).status_code == 400
 
 
 def test_manual_set_then_slip_hides_ids(client):

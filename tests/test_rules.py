@@ -125,15 +125,15 @@ def test_caste_variant_confirm_then_document_chain():
     assert "caste_unconfirmed" in {r["id"] for r in rules.compute_risks(CAT, s, s.active_form)}
     assert rules.resolve_yes_no(CAT, s, "हाँ जी")["handled"] == "confirm_yes"
     risks = {r["id"]: r for r in rules.compute_risks(CAT, s, s.active_form)}
-    father = risks["missing_doc:father_caste_certificate"]
-    assert father["chain"] == ["मेघवाड़", "मेघवाल", "SC", "पिता का जाति प्रमाण पत्र"]
+    father = risks["missing_doc:caste_proof"]
+    assert father["chain"] == ["मेघवाड़", "मेघवाल", "SC", "अपनी या पिता की जाति का प्रमाण, जैसे जमाबंदी या पट्टा जिसमें जाति लिखी हो (अगर ऑनलाइन नहीं है)"]
 
 
 def test_caste_not_in_list_is_a_risk_and_no_father_doc_without_category():
     s = fresh()
     rules.apply_ops(CAT, s, [{"op": "set", "field": "caste", "value": "कलाकार"}])
     ids = {r["id"] for r in rules.compute_risks(CAT, s, s.active_form)}
-    assert "caste_not_in_list" in ids and "missing_doc:father_caste_certificate" not in ids
+    assert "caste_not_in_list" in ids and "missing_doc:caste_proof" not in ids
 
 
 def test_override_clears_risk_per_form_and_docs_are_shared():

@@ -113,5 +113,7 @@ def test_sourced_services_name_their_source():
     out = citizen.answer(CAT, G, "पेंशन चाहिए", "old_age_pension")
     assert out["source"]["url"].startswith("https://www.myscheme.gov.in/")
     assert "माई स्कीम" in out["say"] and G["always"]["no_source"] not in out["say"]
+    caste = citizen.answer(CAT, G, "जाति प्रमाण पत्र", "caste_certificate")
+    assert caste["source"]["url"].startswith("https://emitra.rajasthan.gov.in/") and "शपथ पत्र" in caste["say"]
     # services still without an official page say so out loud
-    assert G["always"]["no_source"] in citizen.answer(CAT, G, "जाति प्रमाण पत्र", "caste_certificate")["say"]
+    assert G["always"]["no_source"] in citizen.answer(CAT, G, "आय प्रमाण पत्र", "income_certificate")["say"]
