@@ -53,7 +53,7 @@
   .error { color: var(--red); font-size: 13px; min-height: 18px; margin-top: 10px; }
 
   /* stats */
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 22px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 22px; }
   .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
   .stat .k { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 7px; }
   .stat .v { font-size: 28px; font-weight: 700; margin-top: 6px; letter-spacing: -.5px; }
@@ -116,6 +116,23 @@
   .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--panel-2);
            border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; z-index: 20; }
   @media (max-width: 640px) { .bar, main { padding-left: 14px; padding-right: 14px; } .updated { display: none; } }
+  /* phones: each shop becomes a card */
+  @media (max-width: 760px) {
+    table { min-width: 0; } thead { display: none; }
+    tbody tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px 14px; padding: 16px;
+               border-bottom: 1px solid var(--line); }
+    tbody tr:last-child { border-bottom: 0; }
+    td { padding: 0; border: 0; }
+    td::before { content: attr(data-l); display: block; color: var(--faint); font-size: 11px; text-transform: uppercase;
+                 letter-spacing: .4px; margin-bottom: 3px; }
+    td:first-child, td:last-child { grid-column: 1 / -1; }
+    td:first-child::before, td:last-child::before { display: none; }
+    .actions { justify-content: flex-start; flex-wrap: wrap; }
+    .actions .btn.small { padding: 9px 14px; }
+    .menu { left: auto; right: 0; top: 44px; }
+    .toolbar input[type=search] { max-width: none; flex: 1 1 100%; }
+    .stat .v { font-size: 24px; }
+  }
 </style>
 </head>
 <body>
@@ -273,11 +290,11 @@ function row(r) {
     `<span class="seat ${i < r.online ? "online" : i < r.devices_seen ? "used" : ""}"></span>`).join("");
   return `<tr>
     <td><div class="shop-name">${esc(r.shop)}</div><div class="sub">${r.created ? "Added " + niceDate(r.created) : ""}</div></td>
-    <td><span class="badge b-${r.status}"><span class="dot" style="background:currentColor"></span>${STATUS[r.status]}</span></td>
-    <td>${niceDate(r.until)}<div class="sub">${r.status === "paused" ? "Paused" : daysText(r.days_left)}</div></td>
-    <td><div class="seats">${seats}</div><div class="sub">${r.online} online · ${r.devices_seen} of ${r.device_limit} used</div></td>
-    <td>${ago(r.last_active)}</td>
-    <td><span class="key">${esc(r.hint) || "fb-…"}</span></td>
+    <td data-l="Status"><span class="badge b-${r.status}"><span class="dot" style="background:currentColor"></span>${STATUS[r.status]}</span></td>
+    <td data-l="Plan ends">${niceDate(r.until)}<div class="sub">${r.status === "paused" ? "Paused" : daysText(r.days_left)}</div></td>
+    <td data-l="Computers"><div class="seats">${seats}</div><div class="sub">${r.online} online · ${r.devices_seen} of ${r.device_limit} used</div></td>
+    <td data-l="Last active">${ago(r.last_active)}</td>
+    <td data-l="Key"><span class="key">${esc(r.hint) || "fb-…"}</span></td>
     <td><div class="actions">
       <button class="btn small" onclick="renew('${r.id}')">+30 days</button>
       <button class="btn small" onclick="editShop('${r.id}')">Edit</button>
