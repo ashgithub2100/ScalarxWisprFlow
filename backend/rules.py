@@ -27,6 +27,9 @@ FUZZY_MIN_SCORE = 75
 FUZZY_MIN_MARGIN = 8
 YES_WORDS = {"हाँ", "हां", "हा", "जी", "जी हाँ", "हाँ जी", "सही", "ठीक", "haan", "han", "ha", "yes", "sahi", "theek"}
 NO_WORDS = {"नहीं", "नही", "ना", "गलत", "nahi", "nahin", "na", "no", "galat"}
+# words that can sit around a plain yes/no ("हाँ जी, भर दीजिए"); anything else means it is not a plain yes/no
+FILLER_WORDS = {"है", "हैं", "जी", "बिल्कुल", "करो", "करें", "कीजिए", "कर", "दो", "दीजिए", "दें", "भर", "भरो",
+                "बना", "बनाओ", "खोलो", "खोलिए", "भाई", "ok", "okay", "please", "ji", "hai"}
 _DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 _PUNCT = re.compile(r"[^\w\sऀ-ॿ]")
 
@@ -62,6 +65,7 @@ class Session:
     turns: list[dict] = field(default_factory=list)                  # last few turns for the panel
     page: dict | None = None                                         # page mode: the form read off any page (scan.py)
     photos: int = 0                                                  # document photos read (the panel watches it)
+    last_field: str | None = None                                    # the field filled most recently (a bare correction fixes it)
 
     def touch(self) -> None:
         self.last_seen = time.time()
@@ -260,6 +264,7 @@ def apply_ops(catalog: Catalog, session: Session, ops: list[dict]) -> tuple[list
             continue
         fv = normalise(catalog, session, fid, str(value), "voice")
         _assign(catalog, session, fid, fv)
+        session.last_field = fid
         applied.append({"field": fid, "kind": "correct" if (kind == "correct" and current) else "set",
                         "old": current.display if current else None, "new": fv.display, "ok": fv.ok})
     return applied, rejected
@@ -279,6 +284,8 @@ def manual_set(catalog: Catalog, session: Session, field_id: str, raw: str) -> F
 def _classify(text: str) -> str | None:
     said = _norm(text)
     tokens = set(said.split())
+    if tokens - YES_WORDS - NO_WORDS - FILLER_WORDS:
+        return None   # "रमेश नहीं, रामेश्वर" is a correction, not a no
     if said in NO_WORDS or tokens & NO_WORDS:
         return "no"
     if said in YES_WORDS or tokens & YES_WORDS:

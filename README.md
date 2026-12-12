@@ -218,6 +218,20 @@ Each field named is filled; "X नहीं, Y" replaces the value. Every value 
 same checks (mobile digits, dropdown values, date format), and typing in a box always wins.
 ID numbers are still never taken by voice.
 
+## Correcting a field
+
+A correction fixes the field you mean, never the next empty one. Any of these work, by voice or
+typed in the panel's box:
+- "रमेश नहीं, रामेश्वर": the field that holds रमेश (no need to name it).
+- "पिता का नाम रामेश्वर" or "नाम सुनीता शर्मा": naming a field that already has a value replaces it,
+  even one the operator typed.
+- "गलत, कमला देवी", "नाम ठीक करो सुनीता शर्मा", "नहीं, कमला देवी": with no field named, the field
+  filled last.
+
+A value with no field name and no correction word ("सुनीता शर्मा" alone) still answers the question
+being asked. When FormBol reads a page (📄), values already on it count as the operator's, so it
+doesn't ask for them again; ID and bank numbers on the page are never read.
+
 ## Fill from a document photo
 
 The operator can fill the form from the citizen's documents instead of asking (Aadhaar, Jan Aadhaar,

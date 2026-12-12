@@ -277,6 +277,13 @@
     return clean(r.nextSibling?.textContent || r.nextElementSibling?.innerText || r.value);
   }
 
+  // what is already in a field (typed before the page was read, or filled by the portal), so FormBol
+  // doesn't ask for it again. ID and bank numbers are left out: FormBol never fills those.
+  const ID_LABEL = /aadha?ar|आधार|\bpan\b|पैन|account|खाता|ifsc|\bbank\b|बैंक|voter|मतदाता|epic|passport|पासपोर्ट|\buid\b|card no/i;
+  function onPage(label, value) {
+    return value && !ID_LABEL.test(label) ? String(value).slice(0, 200) : "";
+  }
+
   function scanPage() {
     const fields = [];
     const radiosDone = new Set();
@@ -290,6 +297,7 @@
         const label = rawLabel(el);
         fields.push({ selector: selectorFor(el), label, name: el.name, type: "radio",
           options: group.map((r) => ({ value: r.value, label: radioLabel(r) })),
+          value: onPage(label, group.find((r) => r.checked)?.value),
           required: group.some((r) => r.required) || /\*/.test(label) });
         continue;
       }
@@ -298,6 +306,7 @@
       fields.push({
         selector: selectorFor(el), label, name: el.name || el.id || "", type,
         options: type === "select" ? [...el.options].map((o) => ({ value: o.value, label: clean(o.text) })) : [],
+        value: onPage(label, el.value),
         required: el.required || el.getAttribute("aria-required") === "true" || /\*/.test(label)
           || /\breq(uired)?\b/i.test(labelEl?.className || ""),
       });
@@ -356,6 +365,16 @@
     formId = fid;
     page = a.forms[formId];
     const again = await chrome.runtime.sendMessage({ type: "hello", form: formId });
-    if (again?.ok && again.res.state) queueFill(again.res.state);
+    // values already on the page count as the operator's, so FormBol doesn't ask for them again
+    const have = again?.ok && again.res.state ? again.res.state.fields || {} : {};
+    let read = 0;
+    for (const [fid, def] of Object.entries(page.fields)) {
+      const el = document.querySelector(def.selector);
+      const value = def.type === "radio" ? document.querySelector(`${def.selector}:checked`)?.value : el?.value;
+      if (!value || ["0", "-1"].includes(value) || have[fid] || def.manual_only || (el && denied(el))) continue;
+      read++;   // each manual_set broadcasts the new state, which refills the page
+      await chrome.runtime.sendMessage({ type: "action", path: "manual_set", json: { field: fid, value } });
+    }
+    if (!read && again?.ok && again.res.state) queueFill(again.res.state);
   })();
 })();

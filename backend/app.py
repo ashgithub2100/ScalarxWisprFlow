@@ -310,6 +310,7 @@ def manual(sid: str, body: ManualSet):
     if body.field not in cat.fields:
         raise HTTPException(400, "unknown field")
     rules.manual_set(cat, sess, body.field, body.value)
+    sess.last_field = body.field
     return _state(sess)
 
 
@@ -363,6 +364,7 @@ class PageField(BaseModel):
     type: str = "text"
     options: list[dict] = []
     required: bool = False
+    value: str = ""        # what is already on the page (typed earlier or pre-filled by the portal)
 
 
 class PageScan(BaseModel):

@@ -105,7 +105,12 @@ def _system_prompt(catalog: Catalog, form_id: str) -> str:
         "Return ops only for fields the citizen actually stated in this answer.\n"
         "- Normally the answer is for the field that was just asked.\n"
         "- The operator or citizen may give several fields in one go (\"नाम सुनीता है, पिता का नाम रामेश्वर, मोबाइल ...\"): one op per field named.\n"
-        "- If they correct a value (\"X नहीं, Y\", \"X nahi Y\"), use op \"correct\" with the new value for the field they name.\n"
+        "- already_filled lists what the form holds now; last_filled is the field filled most recently.\n"
+        "- If they correct a value (\"X नहीं, Y\", \"गलत है, Y\", \"नाम ठीक करो Y\"), use op \"correct\" on the field they mean: "
+        "the field they name; else the field in already_filled whose value is X; else last_filled. Never put a correction "
+        "into asked_field just because it was asked.\n"
+        "- If they name a field that is in already_filled and give a new value, that is a correction of that field (op \"correct\"), "
+        "not an answer to asked_field.\n"
         "- Names, villages: keep them exactly as spoken, in Devanagari.\n"
         "- Dates: YYYY-MM-DD. Mobile: 10 digits only. Income: integer rupees per year (डेढ़ लाख = 150000).\n"
         "- Dropdown fields: the spoken word as heard (matching to the official list is done in code).\n"
@@ -147,10 +152,12 @@ class ClaudeExtractor:
         self.client = client or anthropic.AsyncAnthropic()
 
     async def extract(self, catalog: Catalog, form_id: str, asked_field: str | None, transcript: str,
-                      timeout: float) -> list[dict]:
+                      timeout: float, context: dict | None = None) -> list[dict]:
         import anthropic
         fields = catalog.spoken_fields(form_id)
-        user = json.dumps({"asked_field": asked_field, "transcript": transcript}, ensure_ascii=False)
+        ctx = context or {}
+        user = json.dumps({"asked_field": asked_field, "already_filled": ctx.get("already_filled", {}),
+                           "last_filled": ctx.get("last_filled"), "transcript": transcript}, ensure_ascii=False)
         try:
             resp = await self.client.with_options(timeout=timeout, max_retries=0).messages.create(
                 model=self.model,
@@ -255,35 +262,73 @@ class ClaudeExtractor:
 
 _CLAUSE = re.compile(r"\s*[,،;]\s*|\s+और\s+")
 _CORRECTION = re.compile(r"^(?P<before>.*?)\s*(?P<old>\S+)\s+(?:नहीं|नही|nahi|nahin)\s*[,،]?\s*(?P<new>.+)$", re.IGNORECASE)
+# "नाम गलत है, सुनीता शर्मा", "गलत, कमला देवी", "पिता का नाम ठीक करो रामेश्वर", "नहीं, कमला देवी"
+_CUE = (r"(?:गलत\s+है|ग़लत\s+है|गलत|ग़लत|सुधार(?:िए|ो|ें|ना)?|ठीक\s+(?:कीजिए|करो|करें|करना)|बदल(?:िए|ो|ें|ना)|"
+        r"galat\s+hai|galat|sudhar|correction|नहीं|नही|nahi|nahin)")
+_CUE_RE = re.compile(rf"^(?P<before>.*?)(?<!\S){_CUE}\s*[,،:।-]?\s+(?P<new>\S.*)$", re.IGNORECASE)
+_KEEP_TOGETHER = re.compile(rf"(?<!\S)({_CUE})\s*[,،:]\s*", re.IGNORECASE)
 
 
 class RuleExtractor:
-    """Offline fallback (no API key, or Wi-Fi down): the answer goes to the asked
-    field; "X नहीं, Y" is a correction to the field named in the sentence."""
+    """Offline fallback (no API key, or Wi-Fi down): the answer goes to the asked field.
+    A correction goes to the field the speaker means: the one they name, else the one
+    holding the old value they said ("रमेश नहीं, रामेश्वर"), else the field filled last."""
     name = "rules"
 
     async def extract(self, catalog: Catalog, form_id: str, asked_field: str | None, transcript: str,
-                      timeout: float) -> list[dict]:
+                      timeout: float, context: dict | None = None) -> list[dict]:
+        ctx = context or {}
         text = transcript.strip().strip("।.")
         # several facts in one breath ("नाम सुनीता, पिता का नाम रामेश्वर, मोबाइल 98...") -> one op per clause
-        joined = re.sub(r"(नहीं|नही|nahi|nahin)\s*[,،]\s*", r"\1 ", text, flags=re.I)   # keep "X नहीं, Y" together
+        joined = _KEEP_TOGETHER.sub(r"\1 ", text)   # keep "X नहीं, Y" and "गलत, Y" together
         clauses = [c.strip() for c in _CLAUSE.split(joined) if c.strip()]
         if len(clauses) > 1:
-            ops = [op for i, c in enumerate(clauses) for op in self._clause(catalog, form_id, asked_field if i == 0 else None, c)]
+            ops = [op for i, c in enumerate(clauses)
+                   for op in self._clause(catalog, form_id, asked_field if i == 0 else None, c, ctx)]
             if ops:
                 return ops
-        return self._clause(catalog, form_id, asked_field, text) or [{"op": "no_op", "field": "none", "value": ""}]
+        return self._clause(catalog, form_id, asked_field, joined, ctx) or [{"op": "no_op", "field": "none", "value": ""}]
 
-    def _clause(self, catalog: Catalog, form_id: str, asked_field: str | None, text: str) -> list[dict]:
+    def _clause(self, catalog: Catalog, form_id: str, asked_field: str | None, text: str, ctx: dict) -> list[dict]:
+        filled, last = ctx.get("already_filled") or {}, ctx.get("last_filled")
         m = _CORRECTION.match(text)
         if m:
-            named = self._named_field(catalog, form_id, m.group("before")) or asked_field
+            old = m.group("old")
+            named = (self._named_field(catalog, form_id, m.group("before"))
+                     or self._holding(filled, f"{m.group('before')} {old}".strip()) or self._holding(filled, old)
+                     or last or asked_field)
             if named:
-                return [{"op": "correct", "field": named, "value": m.group("new").strip()}]
+                return [{"op": "correct", "field": named, "value": self._value(catalog, named, m.group("new"))}]
+        m = _CUE_RE.match(text)
+        if m:
+            named = self._named_field(catalog, form_id, m.group("before")) or last or asked_field
+            if named:
+                return [{"op": "correct", "field": named, "value": self._value(catalog, named, m.group("new"))}]
         field = self._named_field(catalog, form_id, text[:20]) or asked_field   # a field named at the start wins
         if field and text:
-            return [{"op": "set", "field": field, "value": self._strip_frame(catalog, field, text)}]
+            # naming a field that already has a value is a correction of it, not an answer to the next question
+            kind = "correct" if field in filled and field != asked_field else "set"
+            return [{"op": kind, "field": field, "value": self._strip_frame(catalog, field, text)}]
         return []
+
+    def _value(self, catalog: Catalog, fid: str, new: str) -> str:
+        return self._strip_frame(catalog, fid, new.strip())
+
+    @staticmethod
+    def _holding(filled: dict[str, str], old: str) -> str | None:
+        """The filled field whose value is the old value the speaker said (spelling may differ a little)."""
+        if not old or not filled:
+            return None
+        best, best_score = None, 0.0
+        for fid, shown in filled.items():
+            shown = str(shown or "")
+            if rules._norm(shown) == rules._norm(old) or rules._norm(old) in rules._norm(shown).split():
+                score = 100.0
+            else:
+                score = rules._similarity(old, shown)
+            if score > best_score:
+                best, best_score = fid, score
+        return best if best_score >= 80 else None
 
     @staticmethod
     def _named_field(catalog: Catalog, form_id: str, before: str) -> str | None:
@@ -293,6 +338,9 @@ class RuleExtractor:
             for k in catalog.field(fid).get("keywords", []):
                 if k in before and len(k) > best_len:
                     best, best_len = fid, len(k)
+        if best is None and re.match(r"^\s*(?:मेरा\s+|आपका\s+)?नाम(?!\S)", before) \
+                and "applicant_name" in catalog.spoken_fields(form_id):
+            best = "applicant_name"   # plain "नाम ..." is the applicant's own name
         return best
 
     @staticmethod
@@ -456,12 +504,21 @@ class Pipeline:
                     break  # bad request won't improve on retry
         raise last
 
+    @staticmethod
+    def context(cat: Catalog, session: rules.Session) -> dict:
+        """What the form already holds, so a correction can find the field it is about.
+        Spoken fields only: ID numbers are never sent to the extractor."""
+        spoken = cat.spoken_fields(session.active_form)
+        filled = {fid: session.values[fid].display for fid in spoken if fid in session.values and session.values[fid].display}
+        return {"already_filled": filled, "last_filled": session.last_field if session.last_field in filled else None}
+
     async def _extract_with_retry(self, cat, session, asked_field, transcript, started) -> list[dict]:
         last = None
         for _ in range(2):
             try:
                 return await self.extractor.extract(cat, session.active_form, asked_field, transcript,
-                                                    timeout=min(LLM_TIMEOUT_S, self._remaining(started)))
+                                                    timeout=min(LLM_TIMEOUT_S, self._remaining(started)),
+                                                    context=self.context(cat, session))
             except StageError as e:
                 last = e
                 if e.detail not in ("invalid_json", "timeout", "connection"):
