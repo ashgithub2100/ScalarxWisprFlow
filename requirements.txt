@@ -6,3 +6,4 @@ rapidfuzz
 indic-transliteration
 python-multipart
 pytest
+qrcode

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>FormBol — दस्तावेज़ की फ़ोटो</title>
+<style>
+  body { font: 16px/1.5 system-ui, "Noto Sans Devanagari", sans-serif; margin: 0; padding: 20px; color: #1f2937; background: #f8fafc; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p { margin: 0 0 14px; color: #4b5563; }
+  label.btn { display: block; text-align: center; padding: 16px; border-radius: 12px; margin-bottom: 12px; font-weight: 600;
+              border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
+  label.btn.primary { background: #1f2937; color: #fff; border-color: #1f2937; }
+  input[type=file] { display: none; }
+  #out { margin-top: 10px; padding: 12px; border-radius: 10px; background: #fff; border: 1px solid #e5e7eb; min-height: 1.5em; }
+  #out.ok { border-color: #86efac; background: #f0fdf4; }
+  #out.err { border-color: #fecaca; background: #fef2f2; color: #b91c1c; }
+  small { display: block; margin-top: 16px; color: #6b7280; }
+</style>
+</head>
+<body>
+  <h1>📷 दस्तावेज़ की फ़ोटो भेजें</h1>
+  <p>आधार, जन आधार, राशन कार्ड या पुराना प्रमाण पत्र। पूरा पन्ना साफ़ और सीधा दिखे।</p>
+  <label class="btn primary">📷 फ़ोटो खींचें<input id="cam" type="file" accept="image/*" capture="environment"></label>
+  <label class="btn">🖼 गैलरी या PDF से चुनें<input id="pick" type="file" accept="image/*,application/pdf"></label>
+  <div id="out">फ़ोटो भेजने पर फॉर्म कंप्यूटर पर अपने आप भरेगा।</div>
+  <small>FormBol फ़ोटो सेव नहीं करता। फ़ोटो पढ़ने के लिए Anthropic (Claude) को भेजी जाती है। यह लिंक 10 मिनट चलता है, किसी और को न भेजें।</small>
+<script>
+const out = document.getElementById("out");
+const token = location.pathname.split("/").filter(Boolean).pop();
+
+function show(text, cls) { out.textContent = text; out.className = cls || ""; }
+
+async function shrink(file) {   // phone photos are large: send at most 1600 px, as JPEG
+  if (file.type === "application/pdf") return file;
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * scale);
+  c.height = Math.round(img.height * scale);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((resolve) => c.toBlob(resolve, "image/jpeg", 0.85));
+}
+
+async function send(input) {
+  const file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  show("पढ़ रहा है…");
+  try {
+    const blob = await shrink(file).catch(() => { throw new Error("यह फ़ोटो नहीं खुली। JPG या PNG फ़ोटो भेजें।"); });
+    const form = new FormData();
+    form.append("file", blob, "document");
+    const r = await fetch(`/p/${encodeURIComponent(token)}/photo`, { method: "POST", body: form });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.detail || `HTTP ${r.status}`);
+    if (!body.filled.length && !body.check.length) return show("इस फ़ोटो से कोई खाना नहीं भरा। साफ़ फ़ोटो या दूसरा दस्तावेज़ भेजें।", "err");
+    let text = body.filled.length ? `✓ भरे: ${body.filled.join(", ")}।` : "";
+    if (body.check.length) text += ` जाँचें: ${body.check.join(", ")}।`;
+    show(text + " कंप्यूटर पर देखकर पक्का करें। और फ़ोटो भेज सकते हैं।", "ok");
+  } catch (e) { show(e.message, "err"); }
+}
+
+document.getElementById("cam").onchange = (e) => send(e.target);
+document.getElementById("pick").onchange = (e) => send(e.target);
+</script>
+</body>
+</html>

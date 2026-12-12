@@ -8,3 +8,4 @@ data/fixtures/replay.json
 data/fixtures/*.webm
 data/fixtures/*.wav
 .gstack/
+licences.json

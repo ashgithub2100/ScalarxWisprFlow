@@ -34,12 +34,14 @@
   .hidden { display: none !important; }
   .ok { color: var(--green); }
   #pageInfo { margin-top: 8px; font-size: 12px; color: var(--muted); }
+  #phoneBox { margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; color: var(--muted); }
+  #phoneBox img { display: block; margin: 0 auto 6px; background: #fff; }
 </style>
 </head>
 <body>
   <section id="consentBox">
     <h2>सहमति (Consent)</h2>
-    <p id="consentText">नागरिक को पढ़कर सुनाएँ: “आपके जवाब इस फॉर्म को भरने के लिए सुने जाएँगे। आवाज़ Sarvam AI और लिखा हुआ जवाब Anthropic (Claude) को प्रोसेस करने के लिए भेजा जाता है। आवाज़ सेव नहीं होती। पहचान संख्या बोलकर नहीं ली जाती।”</p>
+    <p id="consentText">नागरिक को पढ़कर सुनाएँ: “आपके जवाब इस फॉर्म को भरने के लिए सुने जाएँगे। आवाज़ Sarvam AI और लिखा हुआ जवाब Anthropic (Claude) को प्रोसेस करने के लिए भेजा जाता है। दस्तावेज़ की फ़ोटो से भरने पर फ़ोटो भी Anthropic (Claude) को पढ़ने के लिए भेजी जाती है। आवाज़ और फ़ोटो सेव नहीं होतीं। पहचान संख्या बोलकर या फ़ोटो से नहीं ली जाती।”</p>
     <button id="btnConsent" class="primary">सहमति मिली — शुरू करें</button>
   </section>
 
@@ -57,6 +59,14 @@
       <div class="row" style="margin-top:8px">
         <button id="btnOpenNext" class="hidden">अगला फॉर्म खोलें</button>
         <button id="btnReadPage" title="खुले टैब का फॉर्म पढ़कर भरें (कोई भी पोर्टल)">📄 इस पेज का फॉर्म पढ़ें</button>
+        <button id="btnPhoto" title="आधार, राशन कार्ड या पुराने प्रमाण पत्र की फ़ोटो/PDF से खाने भरें">📷 फ़ोटो से भरें</button>
+        <button id="btnPhone" title="फ़ोन से दस्तावेज़ की फ़ोटो भेजें">📱 फ़ोन से फ़ोटो</button>
+        <input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="hidden">
+      </div>
+      <div id="phoneBox" class="hidden">
+        <img id="phoneQr" alt="QR" width="170" height="170">
+        <div>फ़ोन के कैमरे से यह QR स्कैन करें और दस्तावेज़ की फ़ोटो खींचें। खाने यहाँ अपने आप भरेंगे। 10 मिनट चलेगा।</div>
+        <button id="btnPhoneClose">बंद करें</button>
       </div>
       <div id="pageInfo" class="hidden"></div>
     </section>
@@ -83,6 +93,17 @@
         <button id="btnSlip">पर्ची</button>
         <button id="btnNew">नया नागरिक</button>
       </div>
+    </section>
+
+    <section id="settings" class="hidden">
+      <details>
+        <summary>⚙ सर्वर और लाइसेंस</summary>
+        <div style="margin:8px 0">
+          <input id="setServer" placeholder="सर्वर (खाली = इसी कंप्यूटर का, 127.0.0.1:8000)" style="width:100%">
+          <input id="setKey" placeholder="लाइसेंस कुंजी (fb-...)" style="width:100%;margin-top:6px">
+          <button id="btnSaveSettings" style="margin-top:6px">सेव करें</button>
+        </div>
+      </details>
     </section>
 
     <section>

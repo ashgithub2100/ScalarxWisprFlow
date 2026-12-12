@@ -158,12 +158,15 @@ What to look for in the 12-step script:
 | Path | What |
 |---|---|
 | `data/forms.json` | Fields, Hindi questions, document rules, dropdown lists (single source of truth) |
-| `data/guidance.json` | **Demo text, not official**: citizen-mode steps and documents per service |
+| `data/guidance.json` | Citizen-mode steps and sources per service (3 of 5 still demo text) |
 | `data/caste.json` | **Demo subset, not authoritative**: replace with the official Rajasthan lists |
 | `backend/rules.py` | Value ownership, option matching, validators, risks, next question |
 | `backend/pipeline.py` | Sarvam STT → Claude (or rules) → field values; timeouts, 6 s turn deadline, replay |
 | `backend/app.py` | FastAPI routes, slip page, mock portal hosting |
 | `backend/citizen.py` | Citizen mode: need matching, spoken steps, missing-document check, number masking |
+| `web/admin.html` | Admin console for shops, plans, keys and connected computers |
+| `web/phone.html` | Phone page behind the 📱 QR: take or pick a document photo for the open citizen |
+| `backend/licence.py` | Licence keys for a hosted server: check, issue, renew |
 | `backend/bench.py` | Citizen-mode test bench (`data/bench/`) |
 | `backend/scan.py` | Page mode: turns the fields read off any form page into questions FormBol can ask and fill |
 | `extension/` | MV3 side panel, background (all backend calls), content-script fill engine, site adapters |
@@ -178,6 +181,7 @@ What to look for in the 12-step script:
   or after 30 minutes idle.
 - Audio is never stored by FormBol. It goes to Sarvam when a key is set, otherwise to Google
   through Chrome's recognition; the consent line read to the citizen names which one. ID numbers (Aadhaar / Jan Aadhaar) are never filled by voice or read aloud.
+- Document photos go to Anthropic to be read and are never stored by FormBol; ID numbers are not taken from them.
 - API keys stay in `.env` on the laptop, never in the extension.
 
 ## Any application page (page mode)
@@ -214,6 +218,38 @@ Each field named is filled; "X नहीं, Y" replaces the value. Every value 
 same checks (mobile digits, dropdown values, date format), and typing in a box always wins.
 ID numbers are still never taken by voice.
 
+## Correcting a field
+
+A correction fixes the field you mean, never the next empty one. Any of these work, by voice or
+typed in the panel's box:
+- "रमेश नहीं, रामेश्वर": the field that holds रमेश (no need to name it).
+- "पिता का नाम रामेश्वर" or "नाम सुनीता शर्मा": naming a field that already has a value replaces it,
+  even one the operator typed.
+- "गलत, कमला देवी", "नाम ठीक करो सुनीता शर्मा", "नहीं, कमला देवी": with no field named, the field
+  filled last.
+
+A value with no field name and no correction word ("सुनीता शर्मा" alone) still answers the question
+being asked. When FormBol reads a page (📄), values already on it count as the operator's, so it
+doesn't ask for them again; ID and bank numbers on the page are never read.
+
+## Fill from a document photo
+
+The operator can fill the form from the citizen's documents instead of asking (Aadhaar, Jan Aadhaar,
+ration card, an old certificate). Needs `ANTHROPIC_API_KEY`; Claude reads the photo.
+
+- **📷 फ़ोटो से भरें** in the side panel: pick a photo (JPG, PNG, WebP) or a PDF from this computer.
+- **📱 फ़ोन से फ़ोटो**: shows a QR. The operator scans it with a phone, takes the photo there,
+  and the fields fill on the computer. The link works for 10 minutes and only for this citizen
+  ("नया नागरिक" stops it). The phone has to reach the server, so this works on a hosted server;
+  on a laptop server set `FORMBOL_PUBLIC_URL` to an address the phone can open.
+
+Only the fields a citizen could say are filled, through the same checks as voice; a value the
+operator typed is kept. ID and bank numbers are never taken from a photo. Each photo shows in
+the panel's conversation list as "📷 दस्तावेज़ की फ़ोटो" with the values it filled, for the operator
+to confirm with the citizen. Photos are shrunk to 1600 px in the browser, sent to Anthropic to be read,
+and never stored or logged by FormBol (logs keep field names only). The phone page is told
+field names, not values.
+
 ## Citizen mode (`/citizen`)
 
 A page the citizen can talk to at the kiosk, before the operator starts a form:
@@ -228,8 +264,10 @@ A page the citizen can talk to at the kiosk, before the operator starts a form:
 - **Hand-off.** After two misses (need not understood, or voice not heard) it shows "संचालक से बात करें".
 - **No numbers kept.** Any run of 8+ digits in what the citizen says is masked before matching.
 
-`data/guidance.json` is **demo text, not official**: replace the steps and documents with the
-department's own and fill each `source` before using it with citizens.
+Sources so far: the old age pension and scholarship document lists come from the government's
+myScheme pages (Mukhyamantri Vriddhjan Samman Pension Yojana, Chief Minister Higher Education
+Scholarship Scheme), checked Dec 11, 2026 and translated to Hindi by the team. Caste, income and
+domicile certificates are still **demo text**: FormBol says so out loud until a department page is added.
 
 **Test bench:** `python -m backend.bench` runs the phrases in `data/bench/citizen_needs.json`
 (Hindi, Hinglish, Rajasthani-style, and needs FormBol should hand to a person) and prints accuracy
@@ -238,6 +276,35 @@ to the wrong service. The phrases were written by the team: add real ones heard 
 
 **Page reader check:** `web/reader-test.html` runs the extension's page reader on the three page-mode
 mock forms in any browser and shows a pass/fail table.
+
+## Hosted server for e-Mitra shops (monthly plan)
+
+By default each laptop runs its own server with your API keys. To sell FormBol as a monthly plan,
+run one server yourself (in India) and give each shop a licence key:
+
+1. Deploy the Docker image behind HTTPS, with `SARVAM_API_KEY`, `ANTHROPIC_API_KEY` and
+   `FORMBOL_LICENCES=/data/licences.json` set.
+2. Issue a key: `python -m backend.licence new "Ram e-Mitra, Jodhpur" --until 2027-01-31 --devices 2 --file /data/licences.json`.
+   The key is printed once; the file keeps only its hash. Renew with
+   `python -m backend.licence renew "Ram e-Mitra, Jodhpur" --until 2027-02-28 --file /data/licences.json` (no restart needed).
+3. The operator opens **⚙ सर्वर और लाइसेंस** in the side panel, enters the server's `https://` address
+   and the key. Citizen mode on a hosted server is opened once as `/citizen?key=<key>`.
+
+With `FORMBOL_LICENCES` set, every call that costs money (`/session...`, `/citizen/ask`,
+`/citizen/checklist`) needs an active key; an expired plan, a wrong key or more computers than the
+plan allows gets a Hindi message in the panel. The device count resets when the server restarts.
+Payments (for example Razorpay or Cashfree subscriptions) are not built in: renew a shop's date when
+its payment arrives. The offline rules mode still works on a laptop without any key.
+
+### Admin console (/admin)
+
+Set `FORMBOL_ADMIN_TOKEN` (a long password) next to `FORMBOL_LICENCES`, then open `https://<server>/admin`.
+The console shows every shop with its plan status, days left, computers allowed, computers connected in
+the last 10 minutes and when it was last active. From there you can add a shop (its key is shown once),
+add 30 days or change dates and computer limits, pause or resume a plan, give a shop a new key (the old
+one stops at once) and reset its computer count. Keys are kept only as hashes, so a lost key is replaced,
+not shown again. Connection counts live in memory and start again when the server restarts. Use the
+console only over HTTPS, since the admin password travels with every request.
 
 ## License
 

@@ -7,19 +7,22 @@ when REPLAY recording is explicitly on (then only transcript + ops are kept).
 from __future__ import annotations
 
 import asyncio
+import base64
 import html
 import logging
 import os
+import secrets
 import time
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import citizen, rules, scan
+from . import citizen, licence, rules, scan
 from .pipeline import (STT_TIMEOUT_S, ClaudeExtractor, Pipeline, ReplayStore, RuleExtractor, SarvamSTT, SarvamTTS, StageError,
                        build_readback, load_fixtures)
 from .schema import DATA_DIR, ROOT, load_adapters, load_catalog
@@ -71,6 +74,100 @@ locks: dict[str, asyncio.Lock] = {}
 
 app = FastAPI(title="FormBol")
 ext_id = _env("FORMBOL_EXTENSION_ID")
+
+# Hosted server for paying e-Mitra shops: every call that costs money (voice, Claude, spoken replies)
+# needs an active licence key. Off when FORMBOL_LICENCES is unset (one laptop running its own server).
+licences = licence.Licences(Path(_env("FORMBOL_LICENCES"))) if _env("FORMBOL_LICENCES") else None
+PAID_PATHS = ("/session", "/citizen/ask", "/citizen/checklist")
+
+
+@app.middleware("http")
+async def require_licence(request: Request, call_next):
+    if licences and request.method != "OPTIONS" and request.url.path.startswith(PAID_PATHS):
+        reason = licences.check(request.headers.get("x-formbol-key"), request.headers.get("x-formbol-device"))
+        if reason:
+            return JSONResponse({"detail": reason, "licence": True}, status_code=402)
+    return await call_next(request)
+
+
+# Admin console (/admin): shops, their plans, keys and connected computers. Needs FORMBOL_LICENCES and
+# FORMBOL_ADMIN_TOKEN; every admin call sends "Authorization: Bearer <token>".
+admin_token = _env("FORMBOL_ADMIN_TOKEN")
+
+
+def _admin(request: Request) -> licence.Licences:
+    if not (licences and admin_token):
+        raise HTTPException(503, "Admin console is off: set FORMBOL_LICENCES and FORMBOL_ADMIN_TOKEN on the server.")
+    given = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    if not secrets.compare_digest(given.encode(), admin_token.encode()):
+        raise HTTPException(401, "Wrong admin password.")
+    return licences
+
+
+class NewShop(BaseModel):
+    shop: str
+    until: str
+    devices: int = 1
+
+
+class ShopChange(BaseModel):
+    shop: str | None = None
+    until: str | None = None
+    devices: int | None = None
+    paused: bool | None = None
+
+
+def _shop_call(fn, *args, **kw):
+    try:
+        return fn(*args, **kw)
+    except KeyError:
+        raise HTTPException(404, "No such shop.")
+    except ValueError as e:
+        raise HTTPException(400, f"Check the values: {e}")
+
+
+@app.get("/admin")
+def admin_page():
+    return RedirectResponse("/web/admin.html")
+
+
+@app.get("/admin/api/shops")
+def admin_shops(request: Request):
+    lic = _admin(request)
+    rows = lic.shops()
+    count = lambda st: sum(r["status"] == st for r in rows)
+    return {"shops": rows, "online_minutes": licence.ONLINE_S // 60,
+            "totals": {"shops": len(rows), "active": count("active"), "expiring": count("expiring"),
+                       "expired": count("expired"), "paused": count("paused"),
+                       "online": sum(r["online"] for r in rows)}}
+
+
+@app.post("/admin/api/shops")
+def admin_new_shop(body: NewShop, request: Request):
+    if not body.shop.strip():
+        raise HTTPException(400, "Shop name is empty.")
+    shop_id, key = _shop_call(_admin(request).create, body.shop, body.until, body.devices)
+    return {"id": shop_id, "key": key}
+
+
+@app.post("/admin/api/shops/{shop_id}")
+def admin_change_shop(shop_id: str, body: ShopChange, request: Request):
+    _shop_call(_admin(request).update, shop_id, **body.model_dump())
+    return {"ok": True}
+
+
+@app.post("/admin/api/shops/{shop_id}/new-key")
+def admin_new_key(shop_id: str, request: Request):
+    new_id, key = _shop_call(_admin(request).rotate, shop_id)
+    return {"id": new_id, "key": key}
+
+
+@app.post("/admin/api/shops/{shop_id}/reset-devices")
+def admin_reset_devices(shop_id: str, request: Request):
+    _shop_call(_admin(request).reset_devices, shop_id)
+    return {"ok": True}
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=rf"^chrome-extension://{ext_id or '[a-p]{32}'}$",
@@ -123,7 +220,8 @@ def health():
             "extractor": pipeline.extractor.name,
             "readback_tts": bool(pipeline.tts),
             "replay": "serve" if pipeline.replay_only else ("record" if pipeline.replay else "off"),
-            "adapters": list(adapters)}
+            "adapters": list(adapters),
+            "licence": bool(licences)}
 
 
 @app.get("/options")
@@ -212,6 +310,7 @@ def manual(sid: str, body: ManualSet):
     if body.field not in cat.fields:
         raise HTTPException(400, "unknown field")
     rules.manual_set(cat, sess, body.field, body.value)
+    sess.last_field = body.field
     return _state(sess)
 
 
@@ -265,6 +364,7 @@ class PageField(BaseModel):
     type: str = "text"
     options: list[dict] = []
     required: bool = False
+    value: str = ""        # what is already on the page (typed earlier or pre-filled by the portal)
 
 
 class PageScan(BaseModel):
@@ -305,6 +405,99 @@ def page_options(sid: str, body: PageOptions):
     except KeyError:
         raise HTTPException(400, "unknown page field")
     return _state(sess)
+
+
+# Fill from a document photo: the operator uploads a photo or PDF (Aadhaar, ration card, old certificate)
+# from this computer, or from a phone through a short-lived QR link. Claude reads it; only spoken fields
+# are filled (never ID numbers), through the same checks as voice. The photo is not stored or logged.
+PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"}
+MAX_PHOTO_BYTES = 8_000_000
+PHONE_LINK_S = 10 * 60
+phone_links: dict[str, tuple[str, float]] = {}   # token -> (session id, expiry)
+
+
+async def _read_photo(sid: str, sess: rules.Session, upload: UploadFile) -> dict:
+    if not sess.consent:
+        raise HTTPException(403, "consent not given")
+    if not hasattr(pipeline.extractor, "read_document"):
+        raise HTTPException(503, "फ़ोटो से भरने के लिए सर्वर पर Claude की कुंजी (ANTHROPIC_API_KEY) चाहिए।")
+    mime = (upload.content_type or "").split(";")[0].strip().lower()
+    if mime not in PHOTO_TYPES:
+        raise HTTPException(415, "सिर्फ़ फ़ोटो (JPG, PNG, WebP) या PDF भेजें।")
+    data = await upload.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        raise HTTPException(413, "फ़ाइल बहुत बड़ी है (8 MB तक)।")
+    async with locks[sid]:
+        cat = _cat(sess)
+        try:
+            ops = await pipeline.extractor.read_document(cat, sess.active_form, data, mime)
+        except StageError as e:
+            raise HTTPException(502, f"फ़ोटो नहीं पढ़ सका ({e.detail})। साफ़ फ़ोटो फिर से भेजें।")
+        finally:
+            del data  # the photo is not kept
+        applied, rejected = rules.apply_ops(cat, sess, ops)
+        sess.photos += 1
+        sess.turns.append({"heard": "📷 दस्तावेज़ की फ़ोटो", "applied": applied, "rescue": None})
+        sess.turns = sess.turns[-8:]
+    log.info("photo form=%s applied=%s rejected=%s", sess.active_form,  # field names only, never values
+             [a["field"] for a in applied], [r.get("why") for r in rejected])
+    return {"applied": applied, "state": _state(sess)}
+
+
+@app.post("/session/{sid}/photo")
+async def photo(sid: str, file: UploadFile = File(...)):
+    return await _read_photo(sid, _get(sid), file)
+
+
+@app.post("/session/{sid}/phone_link")
+def phone_link(sid: str, request: Request):
+    """A QR the operator scans with a phone to send document photos into this session (10 minutes)."""
+    sess = _get(sid)
+    if not sess.consent:
+        raise HTTPException(403, "consent not given")
+    public = _env("FORMBOL_PUBLIC_URL")
+    if not public and request.url.hostname in ("127.0.0.1", "localhost", "::1"):
+        return {"url": None, "why": "फ़ोन से भेजने के लिए FormBol ऑनलाइन सर्वर पर चलना चाहिए (या FORMBOL_PUBLIC_URL सेट करें)। "
+                                    "अभी इसी कंप्यूटर से फ़ोटो चुनें।"}
+    import qrcode
+    import qrcode.image.svg
+    base = (public or str(request.base_url)).rstrip("/")
+    now = time.time()
+    for t in [t for t, (_, exp) in phone_links.items() if exp < now]:
+        phone_links.pop(t, None)
+    token = secrets.token_urlsafe(16)
+    phone_links[token] = (sid, now + PHONE_LINK_S)
+    url = f"{base}/p/{token}"
+    svg = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, box_size=10).to_string(encoding="unicode")
+    return {"url": url, "qr_svg_b64": base64.b64encode(svg.encode()).decode(), "expires_s": PHONE_LINK_S}
+
+
+def _phone_session(token: str) -> tuple[str, rules.Session]:
+    sid, exp = phone_links.get(token, ("", 0.0))
+    if exp < time.time() or sid not in sessions:
+        phone_links.pop(token, None)
+        raise HTTPException(410, "यह लिंक बंद हो गया। कंप्यूटर पर नया QR बनाइए।")
+    return sid, _get(sid)
+
+
+@app.get("/p/{token}")
+def phone_page(token: str):
+    try:
+        _phone_session(token)
+    except HTTPException as e:
+        return HTMLResponse(f'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+                            f'<p style="font:18px system-ui;padding:20px">{html.escape(e.detail)}</p>', status_code=410)
+    return FileResponse(ROOT / "web" / "phone.html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@app.post("/p/{token}/photo")
+async def phone_photo(token: str, file: UploadFile = File(...)):
+    sid, sess = _phone_session(token)
+    res = await _read_photo(sid, sess, file)
+    cat = _cat(sess)
+    filled = [cat.field(a["field"])["label"] for a in res["applied"] if a["ok"]]
+    check = [cat.field(a["field"])["label"] for a in res["applied"] if not a["ok"]]
+    return {"filled": filled, "check": check}  # field names only: values stay on the operator's screen
 
 
 @app.post("/citizen/ask")
@@ -359,7 +552,8 @@ def citizen_slip(service: str, have: str = ""):
     docs = "".join(f"<li>{'☑' if d['id'] in have_ids else '☐ <b>अभी नहीं है</b> —'} {html.escape(d['label'])}</li>"
                    for d in svc["documents"])
     src = g.get("source")
-    src_line = f"स्रोत: {html.escape(src['title'])}" if src else html.escape(guidance["always"]["no_source"])
+    src_line = (f"स्रोत: {html.escape(src['title'])} ({html.escape(src['url'])}, {html.escape(src['checked'])} को देखा)"
+                if src else html.escape(guidance["always"]["no_source"]))
     return f"""<!doctype html><html lang="hi"><meta charset="utf-8"><title>FormBol — साथ ले जाएँ</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:640px;margin:24px auto;padding:0 16px}}li{{margin:6px 0}}
 @media print{{button{{display:none}}}}</style>

@@ -52,6 +52,12 @@ function slipLink() { if (last?.service) $("slip").href = `/citizen/slip?service
 const BrowserSR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 fetch("/health").then((r) => r.json()).then((h) => { health = h; });
+// On a hosted server the shop opens /citizen?key=<licence key> once; the key is kept in this browser.
+const urlKey = new URLSearchParams(location.search).get("key");
+if (urlKey) { localStorage.setItem("formbolKey", urlKey); history.replaceState(null, "", location.pathname); }
+if (!localStorage.getItem("formbolDevice")) localStorage.setItem("formbolDevice", crypto.randomUUID());
+const auth = () => localStorage.getItem("formbolKey")
+  ? { "X-FormBol-Key": localStorage.getItem("formbolKey"), "X-FormBol-Device": localStorage.getItem("formbolDevice") } : {};
 
 function speak(res) {
   speechSynthesis.cancel();
@@ -84,7 +90,7 @@ function show(res) {
 
 async function ask(body) {
   $("heard").textContent = "…";
-  const r = await fetch("/citizen/ask", { method: "POST", body }).catch(() => null);
+  const r = await fetch("/citizen/ask", { method: "POST", body, headers: auth() }).catch(() => null);
   if (!r || !r.ok) { $("heard").textContent = "माफ़ कीजिए, अभी जवाब नहीं मिला। संचालक से बात करें।"; return; }
   const res = await r.json();
   if (res.retry) { failures++; $("heard").textContent = res.say; $("handoff").classList.toggle("hidden", failures < 2); speak(res); return; }
@@ -99,7 +105,7 @@ $("typed").onsubmit = (e) => {
 };
 $("again").onclick = () => last && speak(last);
 $("check").onclick = async () => {
-  const r = await fetch("/citizen/checklist", { method: "POST", headers: { "content-type": "application/json" },
+  const r = await fetch("/citizen/checklist", { method: "POST", headers: { "content-type": "application/json", ...auth() },
     body: JSON.stringify({ service: last.service, have: have() }) });
   if (r.ok) { const res = await r.json(); $("say").textContent = res.say; speak(res); }
 };

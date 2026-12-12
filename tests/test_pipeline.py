@@ -34,7 +34,7 @@ class FakeLLM:
     def __init__(self, results, gate: asyncio.Event | None = None):
         self.results, self.calls, self.gate = list(results), 0, gate
 
-    async def extract(self, catalog, form_id, asked_field, transcript, timeout):
+    async def extract(self, catalog, form_id, asked_field, transcript, timeout, context=None):
         self.calls += 1
         if self.gate:
             await self.gate.wait()

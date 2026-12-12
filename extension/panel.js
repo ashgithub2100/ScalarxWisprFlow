@@ -286,6 +286,66 @@ $("btnReadPage").onclick = async () => {
     setStatus(`“${res.state.form_title}” पढ़ लिया — अब सवाल पूछें।`);
   } catch (e) { setStatus("पेज नहीं पढ़ सका: " + e.message, true); }
 };
+// 📷 Fill from a document photo (this computer) or 📱 from a phone via a QR link
+async function shrink(file) {   // send at most 1600 px, as JPEG; a PDF goes as it is
+  if (file.type === "application/pdf") return file;
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * scale);
+  c.height = Math.round(img.height * scale);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((resolve) => c.toBlob(resolve, "image/jpeg", 0.85));
+}
+
+function photoStatus(applied) {
+  const ok = applied.filter((a) => a.ok).length;
+  if (!applied.length) return setStatus("इस फ़ोटो से कोई खाना नहीं भरा। साफ़ फ़ोटो या दूसरा दस्तावेज़ लें।", true);
+  setStatus(`फ़ोटो से ${applied.length} खाने भरे${ok < applied.length ? ` (${applied.length - ok} जाँचने हैं)` : ""}। नागरिक से पक्का करें।`);
+}
+
+$("btnPhoto").onclick = () => !busy && $("photoFile").click();
+$("photoFile").onchange = async () => {
+  const file = $("photoFile").files[0];
+  $("photoFile").value = "";
+  if (!file || busy) return;
+  busy = true;
+  setStatus("फ़ोटो पढ़ रहा है…");
+  try {
+    const blob = await shrink(file);
+    const res = await send({ type: "photo", b64: await blobToB64(blob), mime: blob.type });
+    render(res.state);
+    photoStatus(res.applied);
+  } catch (e) { setStatus("फ़ोटो से नहीं भर सका: " + e.message, true); }
+  finally { busy = false; }
+};
+
+let phoneTimer = null;
+function closePhone() {
+  clearInterval(phoneTimer);
+  phoneTimer = null;
+  $("phoneBox").classList.add("hidden");
+}
+$("btnPhoneClose").onclick = closePhone;
+$("btnPhone").onclick = async () => {
+  try {
+    const res = await send({ type: "phone_link" });
+    if (!res.url) return setStatus(res.why, true);
+    $("phoneQr").src = "data:image/svg+xml;base64," + res.qr_svg_b64;
+    $("phoneBox").classList.remove("hidden");
+    const until = Date.now() + res.expires_s * 1000;
+    clearInterval(phoneTimer);
+    phoneTimer = setInterval(async () => {   // the phone posts to the server; pick its fills up here
+      if (Date.now() > until) return closePhone();
+      try {
+        const seen = state?.photos;
+        const r = await send({ type: "phone_poll", seen });
+        if (r.state.photos !== seen) { render(r.state); setStatus("फ़ोन की फ़ोटो से खाने भरे। नागरिक से पक्का करें।"); }
+      } catch (e) { /* the next poll tries again */ }
+    }, 3000);
+  } catch (e) { setStatus("QR नहीं बना: " + e.message, true); }
+};
+
 $("btnSlip").onclick = async () => chrome.tabs.create({ url: (await send({ type: "slip_url" })).url });
 $("btnNew").onclick = async () => { if (confirm("नया नागरिक? इस नागरिक का सारा डेटा मिट जाएगा।")) await action("new_citizen"); };
 $("btnFixture").onclick = async () => {
@@ -295,6 +355,25 @@ $("btnFixture").onclick = async () => {
   catch (e) { setStatus(e.message, true); }
   finally { busy = false; }
 };
+
+// ⚙ settings: a hosted FormBol server and the shop's licence key (only in the real extension)
+if (chrome.storage?.local) {
+  $("settings").classList.remove("hidden");
+  chrome.storage.local.get(["server", "licenceKey"]).then(({ server, licenceKey }) => {
+    $("setServer").value = server || "";
+    $("setKey").value = licenceKey || "";
+  });
+  $("btnSaveSettings").onclick = async () => {
+    let server = $("setServer").value.trim().replace(/\/+$/, "");
+    if (server && !/^https:\/\//.test(server)) return setStatus("सर्वर का पता https:// से शुरू होना चाहिए।", true);
+    if (server) {
+      const ok = await chrome.permissions.request({ origins: [server + "/*"] }).catch(() => false);
+      if (!ok) return setStatus("इस सर्वर से बात करने की अनुमति चाहिए।", true);
+    }
+    await chrome.storage.local.set({ server, licenceKey: $("setKey").value.trim() });
+    setStatus("सेव हो गया — पैनल दोबारा खोलें।");
+  };
+}
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === "state") render(msg.state, msg.turn);
@@ -321,6 +400,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     else if (engine === "none" && !window.isSecureContext) setStatus("माइक सिर्फ़ localhost या https पर चलता है — http://localhost:8000 से खोलें, या जवाब टाइप करें।", true);
     else if (engine === "none") setStatus("SARVAM_API_KEY सेट नहीं — अभी सिर्फ़ टाइप करके या fixture से चलेगा।", true);
   } catch (e) {
-    setStatus("FormBol सर्वर नहीं चल रहा (127.0.0.1:8000)। README देखें।", true);
+    // a licence problem comes back as its own Hindi reason; anything else means the server is unreachable
+    setStatus(/fetch|HTTP/i.test(e.message) ? "FormBol सर्वर नहीं चल रहा (127.0.0.1:8000)। README देखें।" : e.message, true);
   }
 })();

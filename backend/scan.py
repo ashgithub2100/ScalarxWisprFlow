@@ -140,6 +140,7 @@ def build_page_form(catalog: Catalog, scan: dict) -> dict:
     title = clean_label(scan.get("title", "")) or "ऑनलाइन फॉर्म"
     service_id, service = match_service(catalog, " ".join([scan.get("title", ""), scan.get("heading", "")]))
     fields, option_lists, page_map, order, required, skipped = {}, {}, {}, [], [], []
+    values = {}   # what is already on the page, for spoken fields only (never ID or bank numbers)
     used = set()
     for i, f in enumerate((scan.get("fields") or [])[:MAX_FIELDS]):
         label = clean_label(f.get("label") or f.get("name") or "")
@@ -177,6 +178,10 @@ def build_page_form(catalog: Catalog, scan: dict) -> dict:
                          "input_type": page_type, "manual_only": not fdef.get("spoken")}
         if f.get("required"):
             required.append(fid)
+        on_page = str(f.get("value") or "").strip()[:200]
+        if on_page and fdef.get("spoken"):
+            if fdef["type"] != "select" or on_page in {o["value"] for o in option_lists[fdef["options"]]}:
+                values[fid] = on_page
     documents = []
     if service:
         documents = service.get("documents") or catalog.form(service.get("documents_from_form", service_id))["documents"]
@@ -184,7 +189,7 @@ def build_page_form(catalog: Catalog, scan: dict) -> dict:
             "documents": documents, "next_form": None, "service": service_id}
     sig = hashlib.sha1("|".join(f"{k}:{v['selector']}" for k, v in page_map.items()).encode()).hexdigest()[:10]
     return {"form_id": PAGE_FORM_ID, "form": form, "fields": fields, "option_lists": option_lists, "map": page_map,
-            "url": scan.get("url", ""), "signature": sig, "skipped": skipped,
+            "url": scan.get("url", ""), "signature": sig, "skipped": skipped, "values": values,
             "known": [f for f in order if not f.startswith("pg_")]}
 
 
@@ -208,6 +213,11 @@ def apply_page(base: Catalog, session: rules.Session, page: dict) -> None:
         fv = session.values.get(fid)
         if fv:
             recheck(cat, session, fid)
+    # values already on the page (typed before the page was read, or pre-filled by the portal)
+    # count as the operator's: FormBol doesn't ask for them again and only an explicit correction replaces them
+    for fid, raw in page.pop("values", {}).items():
+        if fid not in session.values:
+            rules.manual_set(cat, session, fid, raw)
 
 
 def recheck(cat: Catalog, session: rules.Session, fid: str) -> None:
