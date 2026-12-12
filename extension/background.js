@@ -4,13 +4,23 @@
 // the side panel is closed.
 const LOCAL = "http://127.0.0.1:8000";
 let BACKEND = LOCAL;   // a hosted FormBol server can be set in the panel's ⚙ settings
-let headers = {};      // licence key and this computer's id, sent with every call
+let headers = {};      // licence key, this computer's id and its seat token, sent with every call
+let seatKey = "";      // a seat token belongs to one key on one server
 
 async function loadSettings() {
   let { server, licenceKey, deviceId } = await chrome.storage.local.get(["server", "licenceKey", "deviceId"]);
   if (!deviceId) { deviceId = crypto.randomUUID(); await chrome.storage.local.set({ deviceId }); }
   BACKEND = server || LOCAL;
-  headers = licenceKey ? { "X-FormBol-Key": licenceKey, "X-FormBol-Device": deviceId } : {};
+  seatKey = `seat:${BACKEND}:${licenceKey || ""}`;
+  const seat = (await chrome.storage.local.get(seatKey))[seatKey];
+  headers = licenceKey ? { "X-FormBol-Key": licenceKey, "X-FormBol-Device": deviceId, ...(seat ? { "X-FormBol-Seat": seat } : {}) } : {};
+}
+
+// The server changes this computer's seat token every few minutes; a copy of this computer's id
+// on another PC is caught because it keeps sending an old one.
+async function keepSeat(r) {
+  const seat = r.headers.get("X-FormBol-Seat");
+  if (seat && headers["X-FormBol-Key"]) { headers["X-FormBol-Seat"] = seat; await chrome.storage.local.set({ [seatKey]: seat }); }
 }
 const settingsReady = loadSettings();
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -55,6 +65,7 @@ async function api(path, { method = "GET", json, form } = {}) {
   if (json) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(json); }
   if (form) opts.body = form;
   const r = await fetch(BACKEND + path, opts);
+  await keepSeat(r);
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(body.detail || `HTTP ${r.status}`), { status: r.status, licence: !!body.licence });
   return body;

@@ -326,7 +326,7 @@ function row(r) {
     <td><div class="shop-name">${esc(r.shop)}</div><div class="sub">${r.created ? "Added " + niceDate(r.created) : ""}</div></td>
     <td data-l="Status"><span class="badge b-${r.status}"><span class="sq"></span>${STATUS[r.status]}</span></td>
     <td data-l="Plan ends">${niceDate(r.until)}<div class="sub ${r.status === "expired" ? "late" : r.status === "expiring" ? "soon" : ""}">${r.status === "paused" ? "Paused" : daysText(r.days_left)}</div></td>
-    <td data-l="Computers"><div class="seats">${seats}</div><div class="sub">${r.online} online · ${r.devices_seen} of ${r.device_limit} used</div></td>
+    <td data-l="Computers"><div class="seats">${seats}</div><div class="sub">${r.online} online · ${r.devices_seen} of ${r.device_limit} used</div>${r.copied ? `<div class="sub late">${r.copied} stopped: same computer id on two PCs. Reset computers to let them in again.</div>` : ""}</td>
     <td data-l="Last active">${ago(r.last_active)}</td>
     <td data-l="Key"><span class="key">${esc(r.hint) || "fb-…"}</span></td>
     <td><div class="actions">

@@ -75,18 +75,51 @@ locks: dict[str, asyncio.Lock] = {}
 app = FastAPI(title="FormBol")
 ext_id = _env("FORMBOL_EXTENSION_ID")
 
-# Hosted server for paying e-Mitra shops: every call that costs money (voice, Claude, spoken replies)
-# needs an active licence key. Off when FORMBOL_LICENCES is unset (one laptop running its own server).
+# Hosted server for paying e-Mitra shops: every call except the free pages below needs an active
+# licence key (and this computer's id, so the plan's computer limit counts it).
+# With FORMBOL_LICENCES unset there is no key check, so the server only answers this same computer
+# (one laptop running its own server), unless FORMBOL_OPEN=1 says it is a local demo (docker compose).
 licences = licence.Licences(Path(_env("FORMBOL_LICENCES"))) if _env("FORMBOL_LICENCES") else None
-PAID_PATHS = ("/session", "/citizen/ask", "/citizen/checklist")
+open_demo = _env("FORMBOL_OPEN") == "1"
+if not licences:
+    log.warning("FORMBOL_LICENCES is not set: no licence check. %s", "FORMBOL_OPEN=1, anyone who can reach this "
+                "server can use it." if open_demo else "Only requests from this same computer are served.")
+# Free: pages, static files, health, the admin console (its own password) and the phone upload link
+# (its own short-lived token, and the shop's plan is checked again). Everything else is paid, so a new
+# endpoint is paid unless someone adds it here.
+FREE_EXACT = {"/", "/health", "/options", "/adapters", "/admin", "/citizen", "/citizen/slip", "/demo/panel",
+              "/favicon.ico", "/web", "/portal", "/ext"}
+FREE_PREFIXES = ("/web/", "/portal/", "/ext/", "/admin/api/", "/p/", "/slip/")
+session_keys: dict[str, str] = {}   # session id -> hash of the licence key that made it
+
+
+def _free(path: str) -> bool:
+    return path in FREE_EXACT or path.startswith(FREE_PREFIXES)
+
+
+def _same_computer(request: Request) -> bool:
+    """A call from this machine itself, not passed on by a proxy (which would hide who really sent it)."""
+    host = request.client.host if request.client else ""
+    proxied = any(h in request.headers for h in ("x-forwarded-for", "forwarded", "x-real-ip"))
+    return host in ("127.0.0.1", "::1") and not proxied
 
 
 @app.middleware("http")
 async def require_licence(request: Request, call_next):
-    if licences and request.method != "OPTIONS" and request.url.path.startswith(PAID_PATHS):
-        reason = licences.check(request.headers.get("x-formbol-key"), request.headers.get("x-formbol-device"))
-        if reason:
-            return JSONResponse({"detail": reason, "licence": True}, status_code=402)
+    if request.method != "OPTIONS" and not _free(request.url.path):
+        if licences:
+            key = request.headers.get("x-formbol-key")
+            reason, seat = licences.admit(key, request.headers.get("x-formbol-device"),
+                                          request.headers.get("x-formbol-seat"))
+            if reason:
+                return JSONResponse({"detail": reason, "licence": True}, status_code=402)
+            request.state.licence_hash = licence.key_hash(key)
+            response = await call_next(request)
+            if seat:   # this computer's new seat token: the client sends it back from now on
+                response.headers["X-FormBol-Seat"] = seat
+            return response
+        if not (open_demo or _same_computer(request)):
+            return JSONResponse({"detail": licence.LOCKED, "licence": True}, status_code=402)
     return await call_next(request)
 
 
@@ -173,6 +206,7 @@ app.add_middleware(
     allow_origin_regex=rf"^chrome-extension://{ext_id or '[a-p]{32}'}$",
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
+    expose_headers=["X-FormBol-Seat"],
 )
 app.mount("/portal", StaticFiles(directory=ROOT / "portal", html=True), name="portal")
 # Web demo (no extension needed): the same side panel and fill engine, run in frames of one page.
@@ -185,6 +219,7 @@ def _get(session_id: str) -> rules.Session:
     for sid in [s for s, sess in sessions.items() if now - sess.last_seen > IDLE_WIPE_S]:
         sessions.pop(sid, None)
         locks.pop(sid, None)
+        session_keys.pop(sid, None)
     sess = sessions.get(session_id)
     if not sess:
         raise HTTPException(404, "session not found (expired or wiped)")
@@ -237,10 +272,12 @@ def get_adapters():
 
 
 @app.post("/session")
-def new_session():
+def new_session(request: Request):
     sess = rules.Session()
     sessions[sess.id] = sess
     locks[sess.id] = asyncio.Lock()
+    if getattr(request.state, "licence_hash", None):
+        session_keys[sess.id] = request.state.licence_hash
     return _state(sess)
 
 
@@ -258,10 +295,11 @@ def give_consent(sid: str):
 
 
 @app.post("/session/{sid}/new_citizen")
-def new_citizen(sid: str):
+def new_citizen(sid: str, request: Request):
     sessions.pop(sid, None)
     locks.pop(sid, None)
-    return new_session()
+    session_keys.pop(sid, None)
+    return new_session(request)
 
 
 @app.post("/session/{sid}/turn")
@@ -477,6 +515,11 @@ def _phone_session(token: str) -> tuple[str, rules.Session]:
     if exp < time.time() or sid not in sessions:
         phone_links.pop(token, None)
         raise HTTPException(410, "यह लिंक बंद हो गया। कंप्यूटर पर नया QR बनाइए।")
+    if licences:   # the phone sends no key: check the plan of the shop whose session this is
+        reason = licences.plan_reason(session_keys.get(sid))
+        if reason:
+            phone_links.pop(token, None)
+            raise HTTPException(402, reason)
     return sid, _get(sid)
 
 

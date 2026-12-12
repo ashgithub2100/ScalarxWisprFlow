@@ -290,9 +290,27 @@ run one server yourself (in India) and give each shop a licence key:
 3. The operator opens **⚙ सर्वर और लाइसेंस** in the side panel, enters the server's `https://` address
    and the key. Citizen mode on a hosted server is opened once as `/citizen?key=<key>`.
 
-With `FORMBOL_LICENCES` set, every call that costs money (`/session...`, `/citizen/ask`,
-`/citizen/checklist`) needs an active key; an expired plan, a wrong key or more computers than the
-plan allows gets a Hindi message in the panel. The device count resets when the server restarts.
+With `FORMBOL_LICENCES` set, every call needs an active key and the computer's id, except the free
+pages (the web pages and static files, `/health`, `/options`, `/adapters`, `/citizen/slip`, the admin
+console behind its own password, and the phone upload link, which checks the shop's plan again).
+A new endpoint is paid unless it is added to the free list in `backend/app.py`. An expired or paused
+plan, a wrong key, a missing computer id or more computers than the plan allows gets a Hindi message
+in the panel, also in a session that was already open.
+
+Computers bound to a key are kept in the licence file (as hashes), so a restart does not free them.
+Each bound computer also gets a seat token that the server changes every 5 minutes. A computer id
+copied onto another PC is stopped at once if only the id was copied, and within about 5 minutes of
+both PCs being used if the whole browser profile was copied; the admin console then shows the shop's
+place as stopped, and **Reset computers** lets the real computer bind again. It cannot catch a copy
+that is only ever used while the original is switched off (that is still one computer at a time).
+Run the server as one process (uvicorn's default; no `--workers`), and change shops from the admin
+console rather than the command line while the server runs, so seat updates are not overwritten.
+Shops need the updated extension: an older one never sends its seat token and is stopped after 10 minutes.
+
+Without `FORMBOL_LICENCES` there is no key check, so the server only answers requests from the same
+computer (not passed through a proxy). `FORMBOL_OPEN=1` opens it to anyone as a local demo;
+`docker compose` sets this, the plain Docker image does not. Never run a shop server without
+`FORMBOL_LICENCES`.
 Payments (for example Razorpay or Cashfree subscriptions) are not built in: renew a shop's date when
 its payment arrives. The offline rules mode still works on a laptop without any key.
 
@@ -303,7 +321,7 @@ The console shows every shop with its plan status, days left, computers allowed,
 the last 10 minutes and when it was last active. From there you can add a shop (its key is shown once),
 add 30 days or change dates and computer limits, pause or resume a plan, give a shop a new key (the old
 one stops at once) and reset its computer count. Keys are kept only as hashes, so a lost key is replaced,
-not shown again. Connection counts live in memory and start again when the server restarts. Use the
+not shown again. Bound computers are kept across restarts; the "connected now" count lives in memory. Use the
 console only over HTTPS, since the admin password travels with every request.
 
 ## License
