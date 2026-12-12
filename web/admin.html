@@ -6,132 +6,166 @@
 <meta name="robots" content="noindex">
 <title>FormBol Console</title>
 <style>
+  /* Ledger look: warm paper, ink text, one blue for actions, status colours only where they mean something. */
   :root {
-    --bg: #0f1115; --panel: #171a21; --panel-2: #1e222b; --line: #2a2f3a;
-    --text: #e8eaef; --muted: #9aa3b2; --faint: #6b7385;
-    --accent: #ff8a3d; --accent-2: #ffb07a;
-    --green: #3ecf8e; --amber: #f5b942; --red: #f2665c; --grey: #8b93a3; --blue: #5aa7ff;
-    --radius: 12px;
+    --paper: #f3f1ea; --sheet: #fffefb; --sheet-2: #f8f6f0; --rule: #e2ded3; --rule-2: #cfcabb;
+    --ink: #1b2130; --ink-2: #4d5466; --ink-3: #858a96;
+    --blue: #1f4a96; --blue-2: #173a78; --blue-tint: #e7edf8;
+    --green: #23744a; --green-tint: #e4f1e8;
+    --ochre: #9a6200; --ochre-tint: #fbf0d9;
+    --brick: #b23a26; --brick-tint: #f8e5e0;
+    --slate: #6a7080; --slate-tint: #ecebe6;
+    --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+         font: 14px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans Devanagari", sans-serif;
+         font-variant-numeric: tabular-nums; }
   button, input { font: inherit; color: inherit; }
   .hidden { display: none !important; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+  /* brand mark: the Devanagari "फ" of FormBol */
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 16px; letter-spacing: -.1px; }
+  .brand small { font-weight: 500; color: var(--ink-3); font-size: 13px; padding-left: 10px; border-left: 1px solid var(--rule-2); }
+  .logo { width: 28px; height: 28px; border-radius: 5px; display: grid; place-items: center; background: var(--ink);
+          color: var(--paper); font: 600 17px/1 "Noto Sans Devanagari", "Nirmala UI", "Mangal", sans-serif; padding-bottom: 2px; }
 
   /* login */
   #login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
-  .login-card { width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--line);
-                border-radius: 16px; padding: 32px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
-  .logo { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
-          background: linear-gradient(135deg, var(--accent), #ff5e62); color: #1a0f08; font-weight: 800; }
-  .login-card p { color: var(--muted); margin: 10px 0 22px; }
+  .login-card { width: 100%; max-width: 360px; background: var(--sheet); border: 1px solid var(--rule);
+                border-top: 3px solid var(--ink); border-radius: 6px; padding: 28px 28px 24px;
+                box-shadow: 0 1px 0 var(--rule), 0 12px 32px -18px rgba(27,33,48,.35); }
+  .login-card p { color: var(--ink-2); margin: 14px 0 6px; }
 
   /* layout */
-  header { position: sticky; top: 0; z-index: 5; background: rgba(15,17,21,.9); backdrop-filter: blur(8px);
-           border-bottom: 1px solid var(--line); }
-  .bar { max-width: 1240px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; gap: 14px; }
+  header { background: var(--sheet); border-bottom: 1px solid var(--rule); }
+  .bar { max-width: 1240px; margin: 0 auto; padding: 10px 24px; display: flex; align-items: center; gap: 10px; }
   .bar .spacer { flex: 1; }
-  .updated { color: var(--faint); font-size: 12px; }
-  main { max-width: 1240px; margin: 0 auto; padding: 24px; }
+  .updated { color: var(--ink-3); font-size: 12px; margin-right: 4px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 20px 24px 32px; }
 
   /* buttons and fields */
-  .btn { border: 1px solid var(--line); background: var(--panel-2); border-radius: 9px; padding: 8px 14px;
-         cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s; }
-  .btn:hover { border-color: #3a4150; background: #252a35; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #1a0f08; font-weight: 600; }
-  .btn.primary:hover { background: var(--accent-2); }
-  .btn.danger { color: var(--red); }
-  .btn.small { padding: 5px 10px; font-size: 13px; }
+  .btn { border: 1px solid var(--rule-2); background: var(--sheet); border-radius: 5px; padding: 7px 13px;
+         cursor: pointer; white-space: nowrap; color: var(--ink); }
+  .btn:hover { background: var(--sheet-2); border-color: var(--ink-3); }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: var(--blue-2); border-color: var(--blue-2); }
+  .btn.danger { background: var(--brick); border-color: var(--brick); color: #fff; font-weight: 600; }
+  .btn.danger:hover { background: #962f1e; }
+  .btn.small { padding: 4px 10px; font-size: 13px; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--ink-2); }
+  .btn.ghost:hover { background: var(--sheet-2); border-color: var(--rule); color: var(--ink); }
   .btn:disabled { opacity: .5; cursor: default; }
-  label { display: block; color: var(--muted); font-size: 12px; margin: 14px 0 6px; }
+  label { display: block; color: var(--ink-2); font-size: 12px; font-weight: 600; margin: 14px 0 5px; }
   input[type=text], input[type=password], input[type=date], input[type=number], input[type=search] {
-    width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px;
-    outline: none; }
-  input:focus { border-color: var(--accent); }
-  .error { color: var(--red); font-size: 13px; min-height: 18px; margin-top: 10px; }
+    width: 100%; background: #fff; border: 1px solid var(--rule-2); border-radius: 5px; padding: 8px 10px; outline: none; }
+  input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-tint); }
+  .error { color: var(--brick); font-size: 13px; min-height: 18px; margin-top: 10px; }
 
-  /* stats */
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 22px; }
-  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
-  .stat .k { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 7px; }
-  .stat .v { font-size: 28px; font-weight: 700; margin-top: 6px; letter-spacing: -.5px; }
-  .stat .s { color: var(--faint); font-size: 12px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
-  .live { background: var(--green); box-shadow: 0 0 0 0 rgba(62,207,142,.6); animation: pulse 2s infinite; }
-  @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(62,207,142,0); } 100% { box-shadow: 0 0 0 0 rgba(62,207,142,0); } }
+  /* summary strip: one ruled row; the status figures also filter the list */
+  .summary { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: var(--sheet);
+             border: 1px solid var(--rule); border-radius: 6px; margin-bottom: 16px; overflow: hidden; }
+  .fig { all: unset; box-sizing: border-box; padding: 12px 16px 13px; border-right: 1px solid var(--rule);
+         position: relative; display: block; }
+  .fig:last-child { border-right: 0; }
+  button.fig { cursor: pointer; display: flex; flex-direction: column; justify-content: flex-start; text-align: left; }
+  button.fig:hover { background: var(--sheet-2); }
+  button.fig:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+  .fig.on { background: var(--blue-tint); }
+  .fig.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--blue); }
+  .fig .k { color: var(--ink-2); font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .fig .v { font-size: 26px; font-weight: 650; line-height: 1.15; margin-top: 4px; letter-spacing: -.5px; }
+  .fig .s { color: var(--ink-3); font-size: 12px; margin-top: 2px; }
+  .sq { width: 8px; height: 8px; border-radius: 2px; display: inline-block; flex: none; background: currentColor; }
+  .t-active { color: var(--green); } .t-expiring { color: var(--ochre); } .t-expired { color: var(--brick); }
+  .t-paused { color: var(--slate); } .t-online { color: var(--green); }
 
   /* toolbar */
-  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
-  .toolbar input[type=search] { max-width: 280px; }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 5px 12px;
-          cursor: pointer; color: var(--muted); font-size: 13px; }
-  .chip.on { background: var(--panel-2); color: var(--text); border-color: #3a4150; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .toolbar input[type=search] { max-width: 300px; }
+  .toolbar .shown { color: var(--ink-3); font-size: 13px; }
   .toolbar .spacer { flex: 1; }
 
   /* table */
-  .table-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: auto; }
+  .table-wrap { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; overflow: auto; }
   table { width: 100%; border-collapse: collapse; min-width: 900px; }
-  th { text-align: left; font-weight: 500; color: var(--faint); font-size: 12px; padding: 12px 16px;
-       border-bottom: 1px solid var(--line); text-transform: uppercase; letter-spacing: .4px; }
-  td { padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  /* let the ⋯ menu spill past the table edge wherever the table doesn't need to scroll sideways */
+  @media (min-width: 981px), (max-width: 760px) { .table-wrap { overflow: visible; } }
+  th:first-child { border-top-left-radius: 6px; } th:last-child { border-top-right-radius: 6px; }
+  th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 12px; padding: 9px 14px;
+       background: var(--sheet-2); border-bottom: 1px solid var(--rule); }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
   tr:last-child td { border-bottom: 0; }
-  tbody tr:hover { background: #1b1f27; }
+  tbody tr:hover { background: #fbfaf5; }
+  td:first-child { border-left: 3px solid transparent; }
+  tr.r-expiring td:first-child { border-left-color: var(--ochre); }
+  tr.r-expired td:first-child { border-left-color: var(--brick); }
+  tr.r-paused td:first-child { border-left-color: var(--slate); }
+  tr.r-paused .shop-name { color: var(--ink-2); }
   .shop-name { font-weight: 600; }
-  .sub { color: var(--faint); font-size: 12px; }
-  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  .sub { color: var(--ink-3); font-size: 12px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 4px;
            font-size: 12px; font-weight: 600; }
-  .b-active { background: rgba(62,207,142,.12); color: var(--green); }
-  .b-expiring { background: rgba(245,185,66,.12); color: var(--amber); }
-  .b-expired { background: rgba(242,102,92,.12); color: var(--red); }
-  .b-paused { background: rgba(139,147,163,.15); color: var(--grey); }
-  .seats { display: flex; gap: 4px; margin-bottom: 5px; }
-  .seat { width: 14px; height: 14px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--line); }
-  .seat.used { background: rgba(90,167,255,.35); border-color: rgba(90,167,255,.6); }
+  .b-active { background: var(--green-tint); color: var(--green); }
+  .b-expiring { background: var(--ochre-tint); color: var(--ochre); }
+  .b-expired { background: var(--brick-tint); color: var(--brick); }
+  .b-paused { background: var(--slate-tint); color: var(--slate); }
+  .late { color: var(--brick); } .soon { color: var(--ochre); }
+  .seats { display: flex; gap: 3px; margin-bottom: 4px; }
+  .seat { width: 12px; height: 12px; border-radius: 2px; background: transparent; border: 1px solid var(--rule-2); }
+  .seat.used { background: #c9d4ea; border-color: #9fb1d6; }
   .seat.online { background: var(--green); border-color: var(--green); }
-  .key { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--muted); }
-  .actions { display: flex; gap: 6px; justify-content: flex-end; position: relative; }
-  .menu { position: absolute; right: 0; top: 36px; z-index: 4; background: var(--panel-2); border: 1px solid var(--line);
-          border-radius: 10px; padding: 6px; min-width: 190px; box-shadow: 0 12px 30px rgba(0,0,0,.4); }
-  .menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 10px;
-                 border-radius: 7px; cursor: pointer; }
-  .menu button:hover { background: #2a303c; }
-  .empty { text-align: center; padding: 56px 20px; color: var(--muted); }
-  .empty h3 { color: var(--text); margin: 0 0 6px; }
+  .key { font-family: var(--mono); font-size: 13px; color: var(--ink-2); background: var(--sheet-2);
+         border: 1px solid var(--rule); border-radius: 4px; padding: 1px 6px; }
+  .actions { display: flex; gap: 4px; justify-content: flex-end; position: relative; }
+  .menu { position: absolute; right: 0; top: 32px; z-index: 4; background: var(--sheet); border: 1px solid var(--rule-2);
+          border-radius: 6px; padding: 4px; min-width: 190px; box-shadow: 0 10px 28px -12px rgba(27,33,48,.4); }
+  .menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 7px 10px;
+                 border-radius: 4px; cursor: pointer; }
+  .menu button:hover { background: var(--blue-tint); }
+  .menu button.warn-item { color: var(--brick); }
+  .empty { text-align: center; padding: 48px 20px; color: var(--ink-2); }
+  .empty h3 { color: var(--ink); margin: 0 0 6px; font-size: 15px; }
 
   /* modal */
-  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 20px; z-index: 10; }
-  .modal { width: 100%; max-width: 440px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
-  .modal h2 { margin: 0 0 4px; font-size: 18px; }
-  .modal .lead { color: var(--muted); margin: 0; }
+  .scrim { position: fixed; inset: 0; background: rgba(27,33,48,.42); display: grid; place-items: center; padding: 20px; z-index: 10; }
+  .modal { width: 100%; max-width: 440px; background: var(--sheet); border: 1px solid var(--rule); border-top: 3px solid var(--ink);
+           border-radius: 6px; padding: 22px 24px; box-shadow: 0 24px 60px -24px rgba(27,33,48,.55); }
+  .modal h2 { margin: 0 0 4px; font-size: 17px; font-weight: 650; }
+  .modal .lead { color: var(--ink-2); margin: 0; }
   .modal .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .modal footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
-  .quick { display: flex; gap: 6px; margin-top: 8px; }
-  .keybox { margin-top: 16px; background: var(--bg); border: 1px dashed var(--accent); border-radius: 10px; padding: 14px;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 15px; word-break: break-all; }
-  .warn { margin-top: 12px; color: var(--amber); font-size: 13px; }
+  .modal footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--rule); }
+  .quick { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .keybox { margin-top: 16px; background: var(--sheet-2); border: 1px solid var(--rule-2); border-left: 3px solid var(--blue);
+            border-radius: 4px; padding: 12px 14px; font-family: var(--mono); font-size: 15px; word-break: break-all; }
+  .warn { margin-top: 12px; color: var(--ochre); font-size: 13px; font-weight: 600; }
 
-  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--panel-2);
-           border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; z-index: 20; }
-  @media (max-width: 640px) { .bar, main { padding-left: 14px; padding-right: 14px; } .updated { display: none; } }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--paper);
+           padding: 9px 16px; border-radius: 5px; z-index: 20; box-shadow: 0 10px 24px -12px rgba(0,0,0,.5); }
+  @media (max-width: 980px) { .summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .fig:nth-child(3) { border-right: 0; } .fig:nth-child(-n+3) { border-bottom: 1px solid var(--rule); } }
+  @media (max-width: 640px) { .bar, main { padding-left: 14px; padding-right: 14px; } .updated, .brand small { display: none; } }
   /* phones: each shop becomes a card */
   @media (max-width: 760px) {
     table { min-width: 0; } thead { display: none; }
-    tbody tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px 14px; padding: 16px;
-               border-bottom: 1px solid var(--line); }
+    tbody tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px 14px; padding: 14px;
+               border-bottom: 1px solid var(--rule); border-left: 3px solid transparent; }
+    tbody tr.r-expiring { border-left-color: var(--ochre); } tbody tr.r-expired { border-left-color: var(--brick); }
+    tbody tr.r-paused { border-left-color: var(--slate); }
     tbody tr:last-child { border-bottom: 0; }
-    td { padding: 0; border: 0; }
-    td::before { content: attr(data-l); display: block; color: var(--faint); font-size: 11px; text-transform: uppercase;
-                 letter-spacing: .4px; margin-bottom: 3px; }
+    td, td:first-child { padding: 0; border: 0; }
+    td::before { content: attr(data-l); display: block; color: var(--ink-3); font-size: 11px; font-weight: 600; margin-bottom: 2px; }
     td:first-child, td:last-child { grid-column: 1 / -1; }
     td:first-child::before, td:last-child::before { display: none; }
     .actions { justify-content: flex-start; flex-wrap: wrap; }
-    .actions .btn.small { padding: 9px 14px; }
-    .menu { left: auto; right: 0; top: 44px; }
+    .actions .btn.small { padding: 8px 14px; }
+    .menu { left: auto; right: 0; top: 42px; }
     .toolbar input[type=search] { max-width: none; flex: 1 1 100%; }
-    .stat .v { font-size: 24px; }
+    .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fig, .fig:nth-child(3) { border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+    .fig:nth-child(2n) { border-right: 0; } .fig:nth-last-child(-n+2) { border-bottom: 0; }
+    .fig .v { font-size: 22px; }
   }
 </style>
 </head>
@@ -139,7 +173,7 @@
 
 <section id="login">
   <form class="login-card" id="loginForm">
-    <div class="brand"><div class="logo">F</div>FormBol Console</div>
+    <div class="brand"><div class="logo">फ</div>FormBol <small>Console</small></div>
     <p>Manage e-Mitra shops, their plans, keys and connected computers.</p>
     <label for="token">Admin password</label>
     <input id="token" type="password" autocomplete="current-password" required autofocus>
@@ -151,18 +185,18 @@
 <section id="app" class="hidden">
   <header>
     <div class="bar">
-      <div class="brand"><div class="logo">F</div>FormBol Console</div>
+      <div class="brand"><div class="logo">फ</div>FormBol <small>Shop console</small></div>
       <div class="spacer"></div>
       <span class="updated" id="updated"></span>
       <button class="btn small" id="btnRefresh">Refresh</button>
-      <button class="btn small" id="btnSignOut">Sign out</button>
+      <button class="btn small ghost" id="btnSignOut">Sign out</button>
     </div>
   </header>
   <main>
-    <div class="stats" id="stats"></div>
+    <div class="summary" id="stats"></div>
     <div class="toolbar">
-      <input type="search" id="search" placeholder="Search shops">
-      <div class="chips" id="chips"></div>
+      <input type="search" id="search" placeholder="Search shops by name">
+      <span class="shown" id="shown"></span>
       <div class="spacer"></div>
       <button class="btn primary" id="btnNew">+ New shop</button>
     </div>
@@ -257,23 +291,23 @@ function render() {
   const t = data.totals;
   const seen = data.shops.reduce((a, r) => a + r.devices_seen, 0);
   const seats = data.shops.reduce((a, r) => a + r.device_limit, 0);
+  const fig = (f, label, v, sub) => f
+    ? `<button class="fig ${filter === f ? "on" : ""}" data-f="${f}" aria-pressed="${filter === f}"><div class="k">${label}</div><div class="v">${v}</div><div class="s">${sub}</div></button>`
+    : `<div class="fig"><div class="k">${label}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const sq = (st) => `<span class="sq t-${st}"></span>`;
   $("stats").innerHTML = [
-    ["Shops", t.shops, `${seats} computers allowed in all`],
-    [`<span class="dot live"></span>Connected now`, t.online, `used in the last ${data.online_minutes} min`],
-    ["Active plans", t.active, `${seen} computers seen since restart`],
-    ["Ending in 7 days", t.expiring, "renew when payment arrives"],
-    ["Expired", t.expired, "the panel shows them a renewal message"],
-    ["Paused", t.paused, "blocked until you resume"],
-  ].map(([k, v, s]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
-
-  const counts = { all: data.shops.length };
-  data.shops.forEach((r) => (counts[r.status] = (counts[r.status] || 0) + 1));
-  $("chips").innerHTML = ["all", "active", "expiring", "expired", "paused"].map((k) =>
-    `<button class="chip ${filter === k ? "on" : ""}" data-f="${k}">${k === "all" ? "All" : STATUS[k]} ${counts[k] || 0}</button>`).join("");
+    fig("all", "All shops", t.shops, `${seats} computers allowed`),
+    fig(null, `${sq("online")}Connected now`, t.online, `in the last ${data.online_minutes} min`),
+    fig("active", `${sq("active")}Active`, t.active, `${seen} computers seen since restart`),
+    fig("expiring", `${sq("expiring")}Ending in 7 days`, t.expiring, "renew when payment arrives"),
+    fig("expired", `${sq("expired")}Expired`, t.expired, "panel asks them to renew"),
+    fig("paused", `${sq("paused")}Paused`, t.paused, "blocked until you resume"),
+  ].join("");
 
   const q = $("search").value.trim().toLowerCase();
   const rows = data.shops.filter((r) => (filter === "all" || r.status === filter) && r.shop.toLowerCase().includes(q));
   $("rows").innerHTML = rows.map(row).join("");
+  $("shown").textContent = rows.length === data.shops.length ? "" : `Showing ${rows.length} of ${data.shops.length}`;
   const empty = $("empty");
   if (!data.shops.length) {
     empty.innerHTML = `<h3>No shops yet</h3>Add your first e-Mitra shop to give it a key.<br><br><button class="btn primary" onclick="newShop()">+ New shop</button>`;
@@ -288,19 +322,19 @@ function render() {
 function row(r) {
   const seats = Array.from({ length: Math.min(r.device_limit, 12) }, (_, i) =>
     `<span class="seat ${i < r.online ? "online" : i < r.devices_seen ? "used" : ""}"></span>`).join("");
-  return `<tr>
+  return `<tr class="r-${r.status}">
     <td><div class="shop-name">${esc(r.shop)}</div><div class="sub">${r.created ? "Added " + niceDate(r.created) : ""}</div></td>
-    <td data-l="Status"><span class="badge b-${r.status}"><span class="dot" style="background:currentColor"></span>${STATUS[r.status]}</span></td>
-    <td data-l="Plan ends">${niceDate(r.until)}<div class="sub">${r.status === "paused" ? "Paused" : daysText(r.days_left)}</div></td>
+    <td data-l="Status"><span class="badge b-${r.status}"><span class="sq"></span>${STATUS[r.status]}</span></td>
+    <td data-l="Plan ends">${niceDate(r.until)}<div class="sub ${r.status === "expired" ? "late" : r.status === "expiring" ? "soon" : ""}">${r.status === "paused" ? "Paused" : daysText(r.days_left)}</div></td>
     <td data-l="Computers"><div class="seats">${seats}</div><div class="sub">${r.online} online · ${r.devices_seen} of ${r.device_limit} used</div></td>
     <td data-l="Last active">${ago(r.last_active)}</td>
     <td data-l="Key"><span class="key">${esc(r.hint) || "fb-…"}</span></td>
     <td><div class="actions">
       <button class="btn small" onclick="renew('${r.id}')">+30 days</button>
       <button class="btn small" onclick="editShop('${r.id}')">Edit</button>
-      <button class="btn small" onclick="toggleMenu(event,'${r.id}')" aria-label="More">⋯</button>
+      <button class="btn small ghost" onclick="toggleMenu(event,'${r.id}')" aria-label="More" aria-expanded="${openMenu === r.id}">⋯</button>
       ${openMenu === r.id ? `<div class="menu">
-        <button onclick="rotateKey('${r.id}')">Give a new key</button>
+        <button class="warn-item" onclick="rotateKey('${r.id}')">Give a new key</button>
         <button onclick="resetDevices('${r.id}')">Reset computers</button>
         <button onclick="setPaused('${r.id}', ${r.status !== "paused"})">${r.status === "paused" ? "Resume plan" : "Pause plan"}</button>
       </div>` : ""}
@@ -308,7 +342,7 @@ function row(r) {
   </tr>`;
 }
 
-$("chips").onclick = (e) => { const f = e.target.closest("[data-f]"); if (f) { filter = f.dataset.f; render(); } };
+$("stats").onclick = (e) => { const f = e.target.closest("[data-f]"); if (f) { filter = f.dataset.f; render(); } };
 $("search").oninput = render;
 document.addEventListener("click", (e) => { if (openMenu && !e.target.closest(".actions")) { openMenu = null; render(); } });
 function toggleMenu(e, id) { e.stopPropagation(); openMenu = openMenu === id ? null : id; render(); }
