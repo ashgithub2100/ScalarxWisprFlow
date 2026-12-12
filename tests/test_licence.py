@@ -16,20 +16,21 @@ def _store(tmp_path, until="2027-01-31", devices=1):
 def test_check_key_expiry_and_device_limit(tmp_path):
     lic = licence.Licences(_store(tmp_path))
     day = dt.date(2027, 1, 15)
-    assert lic.check(None, "pc1", day) == licence.INVALID
-    assert lic.check("fb-wrong", "pc1", day) == licence.INVALID
-    assert lic.check("fb-good", "pc1", day) is None
-    assert lic.check("fb-good", "pc1", day) is None            # same computer again
-    assert lic.check("fb-good", "pc2", day) == licence.TOO_MANY
-    assert lic.check("fb-good", "pc1", dt.date(2027, 2, 1)) == licence.EXPIRED
+    assert lic.admit(None, "pc1", today=day)[0] == licence.INVALID
+    assert lic.admit("fb-wrong", "pc1", today=day)[0] == licence.INVALID
+    reason, seat = lic.admit("fb-good", "pc1", today=day)
+    assert reason is None and seat
+    assert lic.admit("fb-good", "pc1", seat, today=day) == (None, None)   # same computer again
+    assert lic.admit("fb-good", "pc2", today=day)[0] == licence.TOO_MANY
+    assert lic.admit("fb-good", "pc1", seat, today=dt.date(2027, 2, 1))[0] == licence.EXPIRED
 
 
 def test_renewal_works_without_restart(tmp_path):
     p = _store(tmp_path, until="2026-01-01")
     lic = licence.Licences(p)
-    assert lic.check("fb-good", "pc1") == licence.EXPIRED
+    assert lic.admit("fb-good", "pc1")[0] == licence.EXPIRED
     _store(tmp_path, until="2999-01-01")
-    assert lic.check("fb-good", "pc1") is None
+    assert lic.admit("fb-good", "pc1")[0] is None
 
 
 def _client(monkeypatch, path=None):
@@ -171,3 +172,70 @@ def test_without_licences_only_this_computer_or_a_named_demo_is_served(monkeypat
     assert here.post("/session", headers={"X-Forwarded-For": "203.0.113.9"}).status_code == 402   # via a proxy
     monkeypatch.setenv("FORMBOL_OPEN", "1")
     assert _client(monkeypatch).post("/session").status_code == 200   # docker compose local demo
+
+
+def test_bound_computers_survive_a_restart(tmp_path):
+    # gap: computers were counted in memory only, so a restart freed every shop's places
+    p = _store(tmp_path, until="2999-01-01", devices=1)
+    _, seat = licence.Licences(p).admit("fb-good", "pc1")
+    restarted = licence.Licences(p)                                  # a fresh server process reads the file
+    assert restarted.admit("fb-good", "pc2")[0] == licence.TOO_MANY
+    assert restarted.admit("fb-good", "pc1", seat)[0] is None
+    assert restarted.shops()[0]["devices_seen"] == 1
+    assert "pc1" not in p.read_text() and seat not in p.read_text()  # ids and tokens are kept as hashes only
+
+
+def test_a_copied_computer_id_is_stopped(tmp_path):
+    # gap: the computer id is made by the extension, so copying it onto a second PC passed as the same computer
+    lic = licence.Licences(_store(tmp_path, until="2999-01-01", devices=1))
+    t0 = 1_000_000.0
+    _, seat = lic.admit("fb-good", "pc1", now=t0)
+    lic.admit("fb-good", "pc1", seat, now=t0 + 1)
+    # copying only the id: the copy has no seat token
+    assert lic.admit("fb-good", "pc1", now=t0 + 2)[0] == licence.COPIED
+    assert lic.admit("fb-good", "pc1", seat, now=t0 + 3)[0] == licence.COPIED   # the place stays stopped
+    lic.reset_devices(lic.shops()[0]["id"])                           # until the admin frees it
+
+
+def test_a_copied_browser_profile_is_caught_once_both_are_used(tmp_path):
+    lic = licence.Licences(_store(tmp_path, until="2999-01-01", devices=1))
+    t0 = 1_000_000.0
+    _, a = lic.admit("fb-good", "pc1", now=t0)
+    lic.admit("fb-good", "pc1", a, now=t0 + 1)
+    b = a                                                             # PC 2 is a full copy, token included
+    assert lic.admit("fb-good", "pc1", b, now=t0 + 60)[0] is None     # within a few minutes it cannot be told apart
+    _, a = lic.admit("fb-good", "pc1", a, now=t0 + licence.ROTATE_S + 1)   # PC 1 gets a new token
+    lic.admit("fb-good", "pc1", a, now=t0 + licence.ROTATE_S + 2)
+    assert lic.admit("fb-good", "pc1", b, now=t0 + licence.ROTATE_S + 60)[0] == licence.COPIED
+    assert lic.shops()[0]["copied"] == 1
+
+
+def test_one_computer_with_a_lost_answer_is_not_taken_for_a_copy(tmp_path):
+    lic = licence.Licences(_store(tmp_path, until="2999-01-01", devices=1))
+    t0 = 1_000_000.0
+    lic.admit("fb-good", "pc1", now=t0)                               # first answer never arrived
+    _, a = lic.admit("fb-good", "pc1", now=t0 + 5)                    # asks again without a token
+    lic.admit("fb-good", "pc1", a, now=t0 + 6)
+    t = t0 + licence.ROTATE_S + 10
+    lost = lic.admit("fb-good", "pc1", a, now=t)[1]                   # new token, but its answer is lost
+    assert lost and lic.admit("fb-good", "pc1", a, now=t + 2) == (None, None)    # calls that crossed
+    reason, fresh = lic.admit("fb-good", "pc1", a, now=t + 60)        # tries again later with the old one
+    assert reason is None and fresh and fresh != lost
+    assert lic.admit("fb-good", "pc1", fresh, now=t + 61)[0] is None
+    assert lic.admit("fb-good", "pc1", lost, now=t + 120)[0] == licence.COPIED   # the lost token is now stale
+
+
+def test_a_client_that_never_sends_its_token_is_stopped(tmp_path):
+    lic = licence.Licences(_store(tmp_path, until="2999-01-01", devices=1))
+    t0 = 1_000_000.0
+    lic.admit("fb-good", "pc1", now=t0)
+    assert lic.admit("fb-good", "pc1", now=t0 + licence.FIRST_S + 1)[0] == licence.COPIED
+
+
+def test_server_hands_out_and_checks_seat_tokens(tmp_path, monkeypatch):
+    c = _client(monkeypatch, _store(tmp_path, until="2999-01-01", devices=1))
+    r = c.post("/session", headers=GOOD)
+    seat = r.headers["X-FormBol-Seat"]
+    assert c.post("/session", headers={**GOOD, "X-FormBol-Seat": seat}).status_code == 200
+    r = c.post("/session", headers={**GOOD, "X-FormBol-Seat": "fb-made-up"})
+    assert r.status_code == 402 and r.json()["detail"] == licence.COPIED

@@ -109,11 +109,16 @@ async def require_licence(request: Request, call_next):
     if request.method != "OPTIONS" and not _free(request.url.path):
         if licences:
             key = request.headers.get("x-formbol-key")
-            reason = licences.check(key, request.headers.get("x-formbol-device"))
+            reason, seat = licences.admit(key, request.headers.get("x-formbol-device"),
+                                          request.headers.get("x-formbol-seat"))
             if reason:
                 return JSONResponse({"detail": reason, "licence": True}, status_code=402)
             request.state.licence_hash = licence.key_hash(key)
-        elif not (open_demo or _same_computer(request)):
+            response = await call_next(request)
+            if seat:   # this computer's new seat token: the client sends it back from now on
+                response.headers["X-FormBol-Seat"] = seat
+            return response
+        if not (open_demo or _same_computer(request)):
             return JSONResponse({"detail": licence.LOCKED, "licence": True}, status_code=402)
     return await call_next(request)
 
@@ -201,6 +206,7 @@ app.add_middleware(
     allow_origin_regex=rf"^chrome-extension://{ext_id or '[a-p]{32}'}$",
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
+    expose_headers=["X-FormBol-Seat"],
 )
 app.mount("/portal", StaticFiles(directory=ROOT / "portal", html=True), name="portal")
 # Web demo (no extension needed): the same side panel and fill engine, run in frames of one page.
