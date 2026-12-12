@@ -9,7 +9,7 @@ from backend import licence
 
 def _store(tmp_path, until="2027-01-31", devices=1):
     p = tmp_path / "licences.json"
-    p.write_text(json.dumps({"keys": {licence._hash("fb-good"): {"shop": "Ram e-Mitra", "until": until, "devices": devices}}}))
+    p.write_text(json.dumps({"keys": {licence.key_hash("fb-good"): {"shop": "Ram e-Mitra", "until": until, "devices": devices}}}))
     return p
 
 
@@ -96,3 +96,78 @@ def test_admin_console_is_off_without_a_token(tmp_path, monkeypatch):
     monkeypatch.delenv("FORMBOL_ADMIN_TOKEN", raising=False)
     c = _client(monkeypatch, _store(tmp_path))
     assert c.get("/admin/api/shops", headers={"Authorization": "Bearer "}).status_code == 503
+
+
+GOOD = {"X-FormBol-Key": "fb-good", "X-FormBol-Device": "pc1"}
+
+
+def test_every_computer_must_send_its_id(tmp_path, monkeypatch):
+    # hole: with the key but no computer id, the computer limit never counted the call
+    c = _client(monkeypatch, _store(tmp_path, until="2999-01-01", devices=1))
+    assert c.post("/session", headers=GOOD).status_code == 200
+    r = c.post("/session", headers={"X-FormBol-Key": "fb-good"})
+    assert r.status_code == 402 and r.json()["detail"] == licence.NO_DEVICE
+    assert c.post("/session", headers={"X-FormBol-Key": "fb-good", "X-FormBol-Device": " "}).status_code == 402
+    assert c.post("/session", headers={"X-FormBol-Key": "fb-good", "X-FormBol-Device": "x" * 500}).status_code == 402
+    r = c.post("/session", headers={"X-FormBol-Key": "fb-good", "X-FormBol-Device": "pc2"})
+    assert r.status_code == 402 and r.json()["detail"] == licence.TOO_MANY
+
+
+def test_only_free_pages_skip_the_key(tmp_path, monkeypatch):
+    # hardening: the gate used to list paid paths; now every path is paid unless it is on the free list
+    c = _client(monkeypatch, _store(tmp_path, until="2999-01-01", devices=2))
+    for path in ("/session", "/session/abc/state", "/citizen/ask", "/citizen/checklist"):
+        assert c.post(path).status_code == 402, path
+    assert c.get("/openapi.json").status_code == 402
+    assert c.get("/docs").status_code == 402
+    for path in ("/health", "/options", "/adapters", "/web/index.html", "/portal/caste.html", "/demo/panel"):
+        assert c.get(path).status_code == 200, path
+    sid = c.post("/session", headers=GOOD).json()["session_id"]
+    assert c.get(f"/session/{sid}/state").status_code == 402          # a session id alone is not enough
+    assert c.get(f"/session/{sid}/state", headers=GOOD).status_code == 200
+
+
+def test_expired_and_paused_plans_stop_open_sessions(tmp_path, monkeypatch):
+    p = _store(tmp_path, until="2999-01-01", devices=1)
+    c = _client(monkeypatch, p)
+    sid = c.post("/session", headers=GOOD).json()["session_id"]
+    _store(tmp_path, until="2026-01-01", devices=1)                   # plan ran out while the panel was open
+    r = c.get(f"/session/{sid}/state", headers=GOOD)
+    assert r.status_code == 402 and r.json()["detail"] == licence.EXPIRED
+    data = json.loads(p.read_text())
+    data["keys"][licence.key_hash("fb-good")].update(until="2999-01-01", paused=True)
+    p.write_text(json.dumps(data))
+    assert c.post(f"/session/{sid}/turn", data={"text": "राम"}, headers=GOOD).json()["detail"] == licence.PAUSED
+
+
+def test_phone_upload_stops_when_the_shop_plan_stops(tmp_path, monkeypatch):
+    # hole: the phone link carries no key, so a paused or expired shop could keep sending photos
+    monkeypatch.setenv("FORMBOL_PUBLIC_URL", "https://formbol.example")
+    p = _store(tmp_path, until="2999-01-01", devices=1)
+    c = _client(monkeypatch, p)
+    sid = c.post("/session", headers=GOOD).json()["session_id"]
+    c.post(f"/session/{sid}/consent", headers=GOOD)
+    token = c.post(f"/session/{sid}/phone_link", headers=GOOD).json()["url"].rsplit("/", 1)[1]
+    assert c.get(f"/p/{token}").status_code == 200
+    data = json.loads(p.read_text())
+    data["keys"][licence.key_hash("fb-good")]["paused"] = True
+    p.write_text(json.dumps(data))
+    r = c.post(f"/p/{token}/photo", files={"file": ("a.png", b"\x89PNG", "image/png")})
+    assert r.status_code == 402 and r.json()["detail"] == licence.PAUSED
+    assert c.get(f"/p/{token}").status_code == 410                    # and the link is gone
+
+
+def test_without_licences_only_this_computer_or_a_named_demo_is_served(monkeypatch):
+    # hole: with FORMBOL_LICENCES unset, anyone who could reach the server used it free
+    monkeypatch.delenv("FORMBOL_OPEN", raising=False)
+    import backend.app as appmod
+    c = _client(monkeypatch)
+    r = c.post("/session")                                            # TestClient is another computer
+    assert r.status_code == 402 and r.json()["detail"] == licence.LOCKED
+    assert c.post("/citizen/ask", data={"text": "पेंशन"}).status_code == 402
+    assert c.get("/health").status_code == 200
+    here = TestClient(appmod.app, client=("127.0.0.1", 5000))
+    assert here.post("/session").status_code == 200                   # the laptop's own server
+    assert here.post("/session", headers={"X-Forwarded-For": "203.0.113.9"}).status_code == 402   # via a proxy
+    monkeypatch.setenv("FORMBOL_OPEN", "1")
+    assert _client(monkeypatch).post("/session").status_code == 200   # docker compose local demo

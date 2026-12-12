@@ -1,6 +1,8 @@
 # Start:  docker compose up --build      then open http://localhost:8000
 # No keys are needed. To enable Sarvam speech or Claude extraction, put the keys in a .env
 # file next to this one (see .env.example); compose reads it, and it is optional.
+# FORMBOL_OPEN defaults to 1 here because compose is the local demo. For a hosted server for shops,
+# set FORMBOL_LICENCES (then FORMBOL_OPEN is ignored) or set FORMBOL_OPEN=0.
 services:
   formbol:
     build: .
@@ -13,6 +15,9 @@ services:
       FORMBOL_EXTRACTOR: ${FORMBOL_EXTRACTOR:-}
       FORMBOL_LLM_MODEL: ${FORMBOL_LLM_MODEL:-}
       FORMBOL_READBACK_TTS: ${FORMBOL_READBACK_TTS:-}
+      FORMBOL_OPEN: ${FORMBOL_OPEN:-1}
+      FORMBOL_LICENCES: ${FORMBOL_LICENCES:-}
+      FORMBOL_ADMIN_TOKEN: ${FORMBOL_ADMIN_TOKEN:-}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
       interval: 10s

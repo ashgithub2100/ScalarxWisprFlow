@@ -290,9 +290,17 @@ run one server yourself (in India) and give each shop a licence key:
 3. The operator opens **⚙ सर्वर और लाइसेंस** in the side panel, enters the server's `https://` address
    and the key. Citizen mode on a hosted server is opened once as `/citizen?key=<key>`.
 
-With `FORMBOL_LICENCES` set, every call that costs money (`/session...`, `/citizen/ask`,
-`/citizen/checklist`) needs an active key; an expired plan, a wrong key or more computers than the
-plan allows gets a Hindi message in the panel. The device count resets when the server restarts.
+With `FORMBOL_LICENCES` set, every call needs an active key and the computer's id, except the free
+pages (the web pages and static files, `/health`, `/options`, `/adapters`, `/citizen/slip`, the admin
+console behind its own password, and the phone upload link, which checks the shop's plan again).
+A new endpoint is paid unless it is added to the free list in `backend/app.py`. An expired or paused
+plan, a wrong key, a missing computer id or more computers than the plan allows gets a Hindi message
+in the panel, also in a session that was already open. The device count resets when the server restarts.
+
+Without `FORMBOL_LICENCES` there is no key check, so the server only answers requests from the same
+computer (not passed through a proxy). `FORMBOL_OPEN=1` opens it to anyone as a local demo;
+`docker compose` sets this, the plain Docker image does not. Never run a shop server without
+`FORMBOL_LICENCES`.
 Payments (for example Razorpay or Cashfree subscriptions) are not built in: renew a shop's date when
 its payment arrives. The offline rules mode still works on a laptop without any key.
 

@@ -20,10 +20,13 @@ EXPIRED = "इस दुकान का FormBol प्लान ख़त्म
 INVALID = "FormBol लाइसेंस कुंजी सही नहीं है। साइड पैनल की ⚙ सेटिंग में कुंजी देखें।"
 TOO_MANY = "इस कुंजी पर तय गिनती से ज़्यादा कंप्यूटर चल रहे हैं। FormBol टीम से बात करें।"
 PAUSED = "इस दुकान का FormBol प्लान रोका गया है। FormBol टीम से बात करें।"
+NO_DEVICE = "इस कंप्यूटर की पहचान नहीं मिली। FormBol एक्सटेंशन को नया करें या फिर से लोड करें।"
+LOCKED = "इस FormBol सर्वर पर लाइसेंस जाँच चालू नहीं है, इसलिए यह दूसरे कंप्यूटरों के लिए बंद है। FormBol टीम से बात करें।"
+MAX_DEVICE_ID = 100  # the extension sends a UUID; anything much longer is not ours
 ONLINE_S = 10 * 60   # a computer counts as connected if it made a call in the last 10 minutes
 
 
-def _hash(key: str) -> str:
+def key_hash(key: str) -> str:
     return hashlib.sha256(key.strip().encode()).hexdigest()
 
 
@@ -79,7 +82,7 @@ class Licences:
         """Returns (shop id, key). The key is shown once; only its hash is kept."""
         dt.date.fromisoformat(until)
         data, key = self._data(), _new_key()
-        h = _hash(key)
+        h = key_hash(key)
         data["keys"][h] = {"shop": shop.strip(), "until": until, "devices": max(1, int(devices)),
                            "hint": "…" + key[-4:], "created": dt.date.today().isoformat()}
         self._save(data)
@@ -104,7 +107,7 @@ class Licences:
         data, key = self._data(), _new_key()
         old = self._find(data, shop_id)
         entry = {**data["keys"].pop(old), "hint": "…" + key[-4:]}
-        h = _hash(key)
+        h = key_hash(key)
         data["keys"][h] = entry
         self._save(data)
         self.seen.pop(old, None)
@@ -120,21 +123,31 @@ class Licences:
         """None if the request may go ahead, otherwise the Hindi reason to show the operator."""
         if not key:
             return INVALID
-        h = _hash(key)
-        entry = self._keys().get(h)
+        h = key_hash(key)
+        reason = self.plan_reason(h, today)
+        if reason:
+            return reason
+        # Every computer must say who it is, or the computer limit would not count it.
+        device = (device or "").strip()
+        if not device or len(device) > MAX_DEVICE_ID:
+            return NO_DEVICE
+        devices = self.seen.setdefault(h, set())
+        if device not in devices:
+            if len(devices) >= int(self._keys()[h].get("devices", 1)):
+                return TOO_MANY
+            devices.add(device)
+        self.last.setdefault(h, {})[device] = time.time()
+        return None
+
+    def plan_reason(self, h: str | None, today: dt.date | None = None) -> str | None:
+        """Is the plan behind this key hash still usable (exists, not paused, not past its last day)?"""
+        entry = self._keys().get(h) if h else None
         if not entry:
             return INVALID
         if entry.get("paused"):
             return PAUSED
         if (today or dt.date.today()) > dt.date.fromisoformat(entry["until"]):
             return EXPIRED
-        devices = self.seen.setdefault(h, set())
-        if device and device not in devices:
-            if len(devices) >= int(entry.get("devices", 1)):
-                return TOO_MANY
-            devices.add(device)
-        if device:
-            self.last.setdefault(h, {})[device] = time.time()
         return None
 
 
