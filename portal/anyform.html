@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ration Card Update — mock portal</title>
+<link rel="stylesheet" href="portal.css">
+<style>
+  /* built like a modern portal: a web component, custom dropdowns, a type-ahead box, a rich-text
+     address box, two steps on one page, and part of the form inside an iframe */
+  .field { display: block; margin: 12px 0; font-size: 14px; }
+  .field > span, .lbl { display: block; margin-bottom: 4px; font-weight: 600; }
+  .field input { width: 100%; box-sizing: border-box; }
+  .step[hidden] { display: none; }
+  .combo { border: 1px solid #999; border-radius: 3px; padding: 6px 8px; cursor: pointer; background: #fff; min-height: 20px; }
+  .list { list-style: none; margin: 2px 0 0; padding: 0; border: 1px solid #999; background: #fff; max-height: 160px; overflow: auto; }
+  .list[hidden] { display: none; }
+  .list li { padding: 6px 8px; cursor: pointer; }
+  .list li:hover { background: #fde68a; }
+  .wrap { position: relative; }
+  select.enhanced { display: none; }
+  .select2-container { display: block; border: 1px solid #999; border-radius: 3px; padding: 6px 8px; background: #fafafa; }
+  [contenteditable] { border: 1px solid #999; border-radius: 3px; padding: 6px 8px; min-height: 44px; }
+  iframe { width: 100%; height: 250px; border: 1px dashed #999; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Food & Civil Supplies (mock portal) — Ration Card Update / राशन कार्ड संशोधन</h1>
+  <p>Demo page, not a real government portal. Nothing is sent anywhere. Practice page for FormBol reading any form:
+    a web component, custom dropdowns, a type-ahead box, a rich-text box, two steps and an iframe.</p>
+</header>
+<main>
+  <form autocomplete="off" id="app">
+    <h2>Ration Card Update — Head of Family</h2>
+
+    <section class="step" id="step1">
+      <p class="note">Step 1 of 2</p>
+      <fb-field label="Applicant name (head of family) *" name="hofName"></fb-field>
+      <label class="field"><span>Father's / Husband's name *</span><input name="relName" required></label>
+
+      <div class="field">
+        <span class="lbl" id="genderLbl">Gender *</span>
+        <div class="combo" role="combobox" tabindex="0" aria-haspopup="listbox" aria-expanded="false"
+             aria-controls="genderList" aria-labelledby="genderLbl" id="gender"><span class="note">Select…</span></div>
+        <ul class="list" role="listbox" id="genderList" hidden>
+          <li role="option">महिला / Female</li>
+          <li role="option">पुरुष / Male</li>
+          <li role="option">अन्य / Other</li>
+        </ul>
+      </div>
+
+      <div class="field">
+        <label class="lbl" for="dist">District *</label>
+        <select class="enhanced" id="dist" name="dist" required>
+          <option value="">Select district</option>
+          <option value="JDH">जोधपुर / Jodhpur</option>
+          <option value="JPR">जयपुर / Jaipur</option>
+          <option value="BMR">बाड़मेर / Barmer</option>
+        </select>
+        <span class="select2-container" id="distBox">Select district</span>
+      </div>
+
+      <div class="actions"><button type="button" id="next">Next →</button></div>
+    </section>
+
+    <section class="step" id="step2" hidden>
+      <p class="note">Step 2 of 2</p>
+      <div class="field wrap">
+        <label class="lbl" for="village">Village *</label>
+        <input id="village" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="villageList" required>
+        <ul class="list" role="listbox" id="villageList" hidden></ul>
+      </div>
+      <div class="field">
+        <span class="lbl" id="addrLbl">Full address *</span>
+        <div contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="addrLbl"></div>
+      </div>
+      <label class="field"><span>Mobile number *</span><input type="tel" name="mob" required></label>
+      <label class="field"><span>Ration card number</span><input name="rationNo"></label>
+
+      <p class="lbl">Family details</p>
+      <iframe src="anyform-family.html" title="Family details"></iframe>
+
+      <p><label><input type="checkbox" name="declaration"> I declare that the above information is true.</label></p>
+      <div class="actions">
+        <button type="button" id="back">← Back</button>
+        <button type="submit">Submit Application</button>
+        <span id="submitMsg" hidden></span>
+      </div>
+    </section>
+  </form>
+</main>
+<script>
+// a web component: its input lives in a shadow root
+customElements.define("fb-field", class extends HTMLElement {
+  connectedCallback() {
+    if (this.shadowRoot) return;
+    const root = this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>label{display:block;margin:12px 0 4px;font-weight:600;font-size:14px}
+      input{font:inherit;padding:6px 8px;border:1px solid #999;border-radius:3px;width:100%;box-sizing:border-box}</style>
+      <label for="i"></label><input id="i">`;
+    root.querySelector("label").textContent = this.getAttribute("label");
+    root.querySelector("input").name = this.getAttribute("name");
+  }
+});
+
+// a custom dropdown: opens on mousedown, an option is picked on click
+const gender = document.getElementById("gender"), genderList = document.getElementById("genderList");
+const openList = (open) => { genderList.hidden = !open; gender.setAttribute("aria-expanded", String(open)); };
+gender.addEventListener("mousedown", (e) => { e.preventDefault(); openList(genderList.hidden); });
+gender.addEventListener("keydown", (e) => e.key === "Escape" && openList(false));
+genderList.addEventListener("click", (e) => {
+  const li = e.target.closest("[role=option]");
+  if (!li) return;
+  gender.textContent = li.textContent;
+  openList(false);
+});
+
+// a select2-style box: the real <select> is hidden and the box redraws on change
+const dist = document.getElementById("dist");
+dist.addEventListener("change", () => { document.getElementById("distBox").textContent = dist.selectedOptions[0].text; });
+
+// a type-ahead box: the list is filled as you type, an option is picked on click
+const VILLAGES = ["खेड़ापा", "खेड़ली", "ओसियां", "फलोदी", "बालेसर"];
+const village = document.getElementById("village"), villageList = document.getElementById("villageList");
+village.addEventListener("input", () => {
+  const v = village.value.trim();
+  villageList.innerHTML = "";
+  for (const name of VILLAGES.filter((n) => v && n.includes(v))) {
+    const li = document.createElement("li");
+    li.setAttribute("role", "option");
+    li.textContent = name;
+    villageList.appendChild(li);
+  }
+  villageList.hidden = !villageList.children.length;
+  village.setAttribute("aria-expanded", String(!villageList.hidden));
+});
+village.addEventListener("keydown", (e) => { if (e.key === "Escape") villageList.hidden = true; });
+villageList.addEventListener("click", (e) => {
+  const li = e.target.closest("[role=option]");
+  if (!li) return;
+  village.value = li.textContent;
+  villageList.hidden = true;
+  village.setAttribute("aria-expanded", "false");
+});
+
+// two steps on one page
+const show = (n) => { document.getElementById("step1").hidden = n !== 1; document.getElementById("step2").hidden = n !== 2; };
+document.getElementById("next").onclick = () => show(2);
+document.getElementById("back").onclick = () => show(1);
+document.getElementById("app").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const msg = document.getElementById("submitMsg");
+  msg.textContent = "आवेदन जमा हुआ (डेमो — कुछ भी कहीं नहीं भेजा गया)।";
+  msg.hidden = false;
+});
+</script>
+</body>
+</html>

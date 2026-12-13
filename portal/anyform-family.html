@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Family details</title>
+<link rel="stylesheet" href="portal.css">
+<style>
+  /* part of the ration card form, shown inside an iframe of anyform.html */
+  body { background: #fff; padding: 4px 8px; }
+  .row { grid-template-columns: 180px 1fr; }
+</style>
+</head>
+<body>
+  <div class="row"><label for="mName" class="req">Mother's name</label><input id="mName"></div>
+  <div class="row"><label for="dob" class="req">Date of birth</label><input id="dob" type="date"></div>
+  <div class="row"><label for="inc" class="req">Annual family income (₹)</label><input id="inc" inputmode="numeric"></div>
+  <div class="row"><label for="members">Number of family members</label><input id="members" type="number"></div>
+</body>
+</html>

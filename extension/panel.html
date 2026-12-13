@@ -16,7 +16,8 @@
   #talk.listening { background: var(--red); border-color: var(--red); color: #fff; }
   #talk.thinking { background: var(--amber); border-color: var(--amber); color: #fff; }
   #status { color: var(--muted); margin-top: 6px; min-height: 1.2em; }
-  #status.err { color: var(--red); }
+  #status.err, #consentStatus.err { color: var(--red); }
+  #consentStatus { color: var(--muted); margin-top: 8px; }
   .risk { border: 1px solid #fecaca; background: #fef2f2; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
   .chain { font-weight: 600; margin-top: 4px; }
   .risk select { margin-top: 6px; font: inherit; }
@@ -43,6 +44,7 @@
     <h2>सहमति (Consent)</h2>
     <p id="consentText">नागरिक को पढ़कर सुनाएँ: “आपके जवाब इस फॉर्म को भरने के लिए सुने जाएँगे। आवाज़ Sarvam AI और लिखा हुआ जवाब Anthropic (Claude) को प्रोसेस करने के लिए भेजा जाता है। दस्तावेज़ की फ़ोटो से भरने पर फ़ोटो भी Anthropic (Claude) को पढ़ने के लिए भेजी जाती है। आवाज़ और फ़ोटो सेव नहीं होतीं। पहचान संख्या बोलकर या फ़ोटो से नहीं ली जाती।”</p>
     <button id="btnConsent" class="primary">सहमति मिली — शुरू करें</button>
+    <div id="consentStatus"></div>
   </section>
 
   <div id="main" class="hidden">
@@ -95,17 +97,6 @@
       </div>
     </section>
 
-    <section id="settings" class="hidden">
-      <details>
-        <summary>⚙ सर्वर और लाइसेंस</summary>
-        <div style="margin:8px 0">
-          <input id="setServer" placeholder="सर्वर (खाली = इसी कंप्यूटर का, 127.0.0.1:8000)" style="width:100%">
-          <input id="setKey" placeholder="लाइसेंस कुंजी (fb-...)" style="width:100%;margin-top:6px">
-          <button id="btnSaveSettings" style="margin-top:6px">सेव करें</button>
-        </div>
-      </details>
-    </section>
-
     <section>
       <details>
         <summary>Debug</summary>
@@ -117,6 +108,18 @@
       </details>
     </section>
   </div>
+
+  <!-- outside #main: the licence key is needed before consent can be given -->
+  <section id="settings" class="hidden">
+    <details>
+      <summary>⚙ सर्वर और लाइसेंस</summary>
+      <div style="margin:8px 0">
+        <input id="setServer" placeholder="सर्वर (खाली = इसी कंप्यूटर का, 127.0.0.1:8000)" style="width:100%">
+        <input id="setKey" placeholder="लाइसेंस कुंजी (fb-...)" style="width:100%;margin-top:6px">
+        <button id="btnSaveSettings" style="margin-top:6px">सेव करें</button>
+      </div>
+    </details>
+  </section>
 <script src="panel.js"></script>
 </body>
 </html>

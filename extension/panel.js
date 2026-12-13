@@ -20,6 +20,8 @@ async function send(msg) {
 function setStatus(text, err = false) {
   $("status").textContent = text || "";
   $("status").className = err ? "err" : "";
+  $("consentStatus").textContent = text || "";   // seen before consent too (e.g. a missing licence key)
+  $("consentStatus").className = err ? "err" : "";
 }
 
 function render(s, turn) {
@@ -382,6 +384,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     n.style.display = "block";
     n.textContent = "यह पेज सेव किए गए लेआउट से मेल नहीं खाता — FormBol इसे नहीं भरेगा। फॉर्म हाथ से भरें।";
   }
+  if (msg.type === "page_read") {
+    $("notice").style.display = "none";
+    setStatus(`“${msg.title}” पेज से पढ़ लिया — अब सवाल पूछें, बोलें या फ़ोटो दें।`);
+  }
   if (msg.type === "page_unknown" && !state?.page) {
     const n = $("notice");
     n.style.display = "block";
@@ -389,6 +395,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg.type === "toggle-listen") { toggleListen(); sendResponse({ ok: true }); }
 });
+
+// While this panel is open, the background reads forms on the operator's tab by itself.
+// The connection drops when the panel closes (or the background restarts: connect again).
+function stayConnected() {
+  if (!chrome.runtime.connect) return;   // web demo: its bus reads pages by itself
+  chrome.runtime.connect({ name: "panel" }).onDisconnect.addListener(() => setTimeout(stayConnected, 1000));
+}
+stayConnected();
 
 (async () => {
   try {

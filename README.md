@@ -170,7 +170,7 @@ What to look for in the 12-step script:
 | `backend/bench.py` | Citizen-mode test bench (`data/bench/`) |
 | `backend/scan.py` | Page mode: turns the fields read off any form page into questions FormBol can ask and fill |
 | `extension/` | MV3 side panel, background (all backend calls), content-script fill engine, site adapters |
-| `portal/` | Mock pages (demo only): caste and income (hand-mapped), domicile, old age pension and scholarship (page mode) |
+| `portal/` | Mock pages (demo only): caste and income (hand-mapped), domicile, old age pension, scholarship and ration card with an iframe and custom widgets (page mode) |
 | `web/` | Web demo at `/`: runs the extension's panel and fill engine in two frames, with a shim for the `chrome.*` APIs |
 | `Dockerfile`, `docker-compose.yml` | One-command start on port 8000; `.github/workflows/docker.yml` checks it on every push |
 
@@ -187,26 +187,46 @@ What to look for in the 12-step script:
 ## Any application page (page mode)
 
 FormBol no longer needs a hand-written adapter for every form. On a page it has no map for,
-the operator presses **📄 इस पेज का फॉर्म पढ़ें** in the side panel:
+it reads the form itself, then fills it from what the operator or citizen says, types, or shows
+in a document photo (📷 / 📱):
 
-1. Chrome asks once for permission to read pages (the extension's optional host permission).
-2. The extension reads the form on the open tab: each field's label (from `<label>`, aria,
+1. The first time, the operator presses **📄 इस पेज का फॉर्म पढ़ें** and Chrome asks once for
+   permission to read pages (the extension's optional host permission).
+2. From then on, while the side panel is open, a form is read **by itself** when its page loads or
+   the operator switches to its tab (two or more fields; never on a hand-mapped page). 📄 still reads on demand.
+3. The extension reads every frame of the tab: each field's label (from `<label>`, aria,
    table cell, legend or placeholder), its type, dropdown and radio options, and whether it is required.
-3. `backend/scan.py` matches fields FormBol already knows (name, father's name, date of birth,
+   It also reads:
+   - forms inside **iframes** (each field is filled in the frame it was read in);
+   - fields inside **web components** (open shadow DOM);
+   - **custom dropdowns** (`role="combobox"` / listbox): FormBol opens the list and clicks the option
+     that matches the answer;
+   - **type-ahead boxes**: it types the answer and picks the matching suggestion;
+   - **select2 / chosen / bootstrap-select** boxes (the hidden `<select>` behind them);
+   - **rich-text boxes** (`contenteditable`).
+4. `backend/scan.py` matches fields FormBol already knows (name, father's name, date of birth,
    district...) so their Hindi questions and checks carry over, writes a Hindi question for the
    rest, uses the page's own dropdown values, and picks a document checklist when the page
    title names a known service. With `ANTHROPIC_API_KEY` set, Claude improves the questions for English labels.
-4. Answers are filled as they come. Dropdowns that load later (tehsil after district) are re-read.
+5. Answers are filled as they come. Dropdowns that load later (tehsil after district) are re-read.
+6. When the form **changes** (Next to step 2, a section opens, another page of a single-page app,
+   a frame is added) it is read again by itself. Answers already given are kept: fields FormBol
+   has no name for get an id from their label, so the same field keeps its answer across reads,
+   and Hindi questions already written are not asked of Claude again.
 
 What page mode never does: read or fill passwords, OTP, CAPTCHA or login fields; file uploads;
-tick boxes (declarations stay with the operator); ID and bank numbers (shown, typed by the operator);
-press Submit; or move to another page. It reads the main page only, not forms inside an iframe.
+tick boxes (declarations stay with the operator); ID and bank numbers, ration card number included
+(shown, typed by the operator); press Submit or any other button; or move to another page.
+Not covered: closed shadow roots, frames from a site the operator hasn't allowed, and canvas-drawn forms.
+A chosen-style box may keep showing its old text although the real `<select>` behind it has the new value.
 
-Try it in the web demo: pick **मूल निवास**, **Old Age Pension** or **छात्रवृत्ति** above the
-portal and press 📄. These three mock pages are built in different styles (table layout with
-generated ids, English labels with coded values, placeholder-only fields).
+Try it in the web demo: pick **मूल निवास**, **Old Age Pension**, **छात्रवृत्ति** or **Ration card**
+above the portal; the panel reads it by itself. The first three mock pages are built in different
+styles (table layout with generated ids, English labels with coded values, placeholder-only fields).
+**Ration card** (`portal/anyform.html`) has two steps on one page, a web component, a custom dropdown,
+a select2-style box, a type-ahead box, a rich-text address and family details inside an iframe.
 
-On a real portal: sign in yourself as usual, open the application form, then press 📄.
+On a real portal: sign in yourself as usual and open the application form with the side panel open.
 Real portals have not been tested yet. Still open: Sarvam accuracy on real kiosk voices,
 the official caste list, and each real portal's quirks.
 

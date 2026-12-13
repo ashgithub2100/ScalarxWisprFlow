@@ -261,12 +261,17 @@ class ClaudeExtractor:
 
 
 _CLAUSE = re.compile(r"\s*[,،;]\s*|\s+और\s+")
-_CORRECTION = re.compile(r"^(?P<before>.*?)\s*(?P<old>\S+)\s+(?:नहीं|नही|nahi|nahin)\s*[,،]?\s*(?P<new>.+)$", re.IGNORECASE)
+_CORRECTION = re.compile(r"^(?P<before>.*?)\s*(?P<old>\S+)\s+(?:नहीं|नही|nahi|nahin)(?!\S)\s*[,،]?\s*(?P<new>.+)$", re.IGNORECASE)
 # "नाम गलत है, सुनीता शर्मा", "गलत, कमला देवी", "पिता का नाम ठीक करो रामेश्वर", "नहीं, कमला देवी"
 _CUE = (r"(?:गलत\s+है|ग़लत\s+है|गलत|ग़लत|सुधार(?:िए|ो|ें|ना)?|ठीक\s+(?:कीजिए|करो|करें|करना)|बदल(?:िए|ो|ें|ना)|"
         r"galat\s+hai|galat|sudhar|correction|नहीं|नही|nahi|nahin)")
 _CUE_RE = re.compile(rf"^(?P<before>.*?)(?<!\S){_CUE}\s*[,،:।-]?\s+(?P<new>\S.*)$", re.IGNORECASE)
 _KEEP_TOGETHER = re.compile(rf"(?<!\S)({_CUE})\s*[,،:]\s*", re.IGNORECASE)
+# the operator asking ("आपकी आमदनी कितनी है?", "पता बताइए") is not an answer: nothing is filled
+_ASKING = re.compile(r"\?|(?<!\S)(?:क्या|कितना|कितनी|कितने|कौन|कौनसा|कौनसी|कहाँ|कहां|कब|बताइए|बताइये|बताओ|बताएं|बताएँ|"
+                     r"बताना|kya|kitna|kitni|kaun|kahan|kab|batao|bataiye)(?!\S)", re.IGNORECASE)
+# words before the answer itself ("जी, इनका नाम सुनीता है" -> "सुनीता")
+_LEAD = re.compile(r"^(?:(?:जी|हाँ|हां|अच्छा|ठीक\s+है|तो|ok|okay)\s*[,،]?\s+)+", re.IGNORECASE)
 
 
 class RuleExtractor:
@@ -279,6 +284,10 @@ class RuleExtractor:
                       timeout: float, context: dict | None = None) -> list[dict]:
         ctx = context or {}
         text = transcript.strip().strip("।.")
+        tokens = set(rules._norm(text).split())
+        if _ASKING.search(text) or not (tokens - rules.YES_WORDS - rules.NO_WORDS - rules.FILLER_WORDS):
+            return [{"op": "no_op", "field": "none", "value": ""}]   # a question or a bare "हाँ जी": no answer in it
+        text = _LEAD.sub("", text) or text
         # several facts in one breath ("नाम सुनीता, पिता का नाम रामेश्वर, मोबाइल 98...") -> one op per clause
         joined = _KEEP_TOGETHER.sub(r"\1 ", text)   # keep "X नहीं, Y" and "गलत, Y" together
         clauses = [c.strip() for c in _CLAUSE.split(joined) if c.strip()]
@@ -346,9 +355,10 @@ class RuleExtractor:
     @staticmethod
     def _strip_frame(catalog: Catalog, fid: str, text: str) -> str:
         # "मेरे पिता का नाम रामेश्वर है" -> "रामेश्वर"
+        text = _LEAD.sub("", text) or text
         for kw in catalog.field(fid).get("keywords", []):
             text = re.sub(rf"^.*?{re.escape(kw)}\s*(का|की|के)?\s*(नाम)?\s*", "", text) if kw in text else text
-        text = re.sub(r"^(मेरा|मेरी|इनका|उनका)?\s*नाम\s+", "", text) if catalog.field(fid)["type"] == "text" else text
+        text = re.sub(r"^(मेरा|मेरी|इनका|इनकी|उनका|उनकी|इसका|आपका)?\s*नाम\s+", "", text) if catalog.field(fid)["type"] == "text" else text
         return re.sub(r"\s*(है|हैं|था|जी)$", "", text).strip() or text
 
 
