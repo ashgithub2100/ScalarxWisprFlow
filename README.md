@@ -87,7 +87,11 @@ Copy `.env.example` to `.env` and fill in what you have:
 | Key | What it turns on | Without it |
 |---|---|---|
 | `SARVAM_API_KEY` | Sarvam speech-to-text and the spoken read-back | Voice still works through Chrome's built-in recognition; read-back shows text |
-| `ANTHROPIC_API_KEY` | Claude reads free-form answers ("पिता का नाम रमेश नहीं, रामेश्वर") | The offline rule-based extractor does it (handles the demo script) |
+| `ANTHROPIC_API_KEY` | Claude reads free-form answers ("पिता का नाम रमेश नहीं, रामेश्वर") and document photos | The offline rule-based extractor does it (handles the demo script; whole sentences land in the box) |
+| `GEMINI_API_KEY` | Used instead of Claude when `ANTHROPIC_API_KEY` is not set: Google's Gemini reads answers and photos. Model: `FORMBOL_GEMINI_MODEL` (default `gemini-3.5-flash-lite`, about 1 s an answer) | As above |
+
+The side panel's consent text names whichever service is in use (Sarvam or Chrome for voice, Claude or Gemini
+for answers and photos), so the citizen hears where their words go. `FORMBOL_EXTRACTOR=claude|gemini|rules` forces one.
 
 With **no keys at all** the full demo still works: voice (Chrome recognition), typed answers
 and the 12-step fixture script all go through the same pipeline.
@@ -255,7 +259,7 @@ doesn't ask for them again; ID and bank numbers on the page are never read.
 ## Fill from a document photo
 
 The operator can fill the form from the citizen's documents instead of asking (Aadhaar, Jan Aadhaar,
-ration card, an old certificate). Needs `ANTHROPIC_API_KEY`; Claude reads the photo.
+ration card, an old certificate). Needs `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`; Claude or Gemini reads the photo.
 
 - **📷 फ़ोटो से भरें** in the side panel: pick a photo (JPG, PNG, WebP) or a PDF from this computer.
 - **📱 फ़ोन से फ़ोटो**: shows a QR. The operator scans it with a phone, takes the photo there,

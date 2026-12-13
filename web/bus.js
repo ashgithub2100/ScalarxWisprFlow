@@ -250,7 +250,7 @@
   window.addEventListener("DOMContentLoaded", () => {
     fetch("/health").then((r) => r.json()).then((h) => {
       const speech = h.stt === "sarvam" ? "Sarvam" : "Chrome built-in (SARVAM_API_KEY not set)";
-      const extract = h.extractor === "rules" ? "offline rules (ANTHROPIC_API_KEY not set)" : "Claude";
+      const extract = { rules: "offline rules (no ANTHROPIC_API_KEY or GEMINI_API_KEY)", gemini: "Gemini" }[h.extractor] || "Claude";
       document.getElementById("engines").textContent = `Speech: ${speech} · Field extraction: ${extract}`;
     }).catch(() => {});
   });

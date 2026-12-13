@@ -195,9 +195,13 @@ function pickEngine() {
   else if (health?.stt === "sarvam") engine = "sarvam";
   else if (BrowserSR) engine = "browser";
   else engine = "none";
-  if (engine === "browser") {
-    $("consentText").textContent = "नागरिक को पढ़कर सुनाएँ: “आपके जवाब इस फॉर्म को भरने के लिए सुने जाएँगे। आवाज़ को लिखने के लिए Chrome (Google) की आवाज़ पहचान इस्तेमाल होती है। आवाज़ FormBol सेव नहीं करता। पहचान संख्या बोलकर नहीं ली जाती।”";
-  }
+  // the consent names every service the citizen's voice, words and photos actually go to
+  const ai = { claude: "Anthropic (Claude)", gemini: "Google (Gemini)" }[health?.extractor];
+  $("consentText").textContent = "नागरिक को पढ़कर सुनाएँ: “आपके जवाब इस फॉर्म को भरने के लिए सुने जाएँगे। "
+    + (engine === "sarvam" ? "आवाज़ Sarvam AI को लिखने के लिए भेजी जाती है। "
+      : engine === "browser" ? "आवाज़ को लिखने के लिए Chrome (Google) की आवाज़ पहचान इस्तेमाल होती है। " : "")
+    + (ai ? `लिखा हुआ जवाब ${ai} को प्रोसेस करने के लिए भेजा जाता है। दस्तावेज़ की फ़ोटो से भरने पर फ़ोटो भी ${ai} को पढ़ने के लिए भेजी जाती है। ` : "")
+    + "आवाज़ और फ़ोटो FormBol सेव नहीं करता। पहचान संख्या बोलकर या फ़ोटो से नहीं ली जाती।”";
 }
 
 async function micGranted() {
