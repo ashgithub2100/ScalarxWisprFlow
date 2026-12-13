@@ -1,7 +1,9 @@
 // Web demo: stands in for the chrome.* extension APIs inside a frame of /web/index.html,
 // so the extension's own panel.js and content.js run unchanged. Calls go to bus.js in the parent page.
 (() => {
-  const bus = window.parent !== window ? window.parent.FormBolBus : null;
+  // the bus lives in the top page; a form inside an iframe of the portal frame is two levels down
+  let bus = null;
+  try { bus = window.top !== window ? window.top.FormBolBus : null; } catch (e) { /* another origin */ }
   if (!bus) return;
   const api = {
     runtime: {

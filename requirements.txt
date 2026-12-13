@@ -2,6 +2,7 @@ fastapi
 uvicorn[standard]
 httpx
 anthropic>=2
+google-genai>=3
 rapidfuzz
 indic-transliteration
 python-multipart

@@ -20,6 +20,8 @@ async function send(msg) {
 function setStatus(text, err = false) {
   $("status").textContent = text || "";
   $("status").className = err ? "err" : "";
+  $("consentStatus").textContent = text || "";   // seen before consent too (e.g. a missing licence key)
+  $("consentStatus").className = err ? "err" : "";
 }
 
 function render(s, turn) {
@@ -193,9 +195,13 @@ function pickEngine() {
   else if (health?.stt === "sarvam") engine = "sarvam";
   else if (BrowserSR) engine = "browser";
   else engine = "none";
-  if (engine === "browser") {
-    $("consentText").textContent = "नागरिक को पढ़कर सुनाएँ: “आपके जवाब इस फॉर्म को भरने के लिए सुने जाएँगे। आवाज़ को लिखने के लिए Chrome (Google) की आवाज़ पहचान इस्तेमाल होती है। आवाज़ FormBol सेव नहीं करता। पहचान संख्या बोलकर नहीं ली जाती।”";
-  }
+  // the consent names every service the citizen's voice, words and photos actually go to
+  const ai = { claude: "Anthropic (Claude)", gemini: "Google (Gemini)" }[health?.extractor];
+  $("consentText").textContent = "नागरिक को पढ़कर सुनाएँ: “आपके जवाब इस फॉर्म को भरने के लिए सुने जाएँगे। "
+    + (engine === "sarvam" ? "आवाज़ Sarvam AI को लिखने के लिए भेजी जाती है। "
+      : engine === "browser" ? "आवाज़ को लिखने के लिए Chrome (Google) की आवाज़ पहचान इस्तेमाल होती है। " : "")
+    + (ai ? `लिखा हुआ जवाब ${ai} को प्रोसेस करने के लिए भेजा जाता है। दस्तावेज़ की फ़ोटो से भरने पर फ़ोटो भी ${ai} को पढ़ने के लिए भेजी जाती है। ` : "")
+    + "आवाज़ और फ़ोटो FormBol सेव नहीं करता। पहचान संख्या बोलकर या फ़ोटो से नहीं ली जाती।”";
 }
 
 async function micGranted() {
@@ -382,6 +388,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     n.style.display = "block";
     n.textContent = "यह पेज सेव किए गए लेआउट से मेल नहीं खाता — FormBol इसे नहीं भरेगा। फॉर्म हाथ से भरें।";
   }
+  if (msg.type === "page_read") {
+    $("notice").style.display = "none";
+    setStatus(`“${msg.title}” पेज से पढ़ लिया — अब सवाल पूछें, बोलें या फ़ोटो दें।`);
+  }
   if (msg.type === "page_unknown" && !state?.page) {
     const n = $("notice");
     n.style.display = "block";
@@ -389,6 +399,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg.type === "toggle-listen") { toggleListen(); sendResponse({ ok: true }); }
 });
+
+// While this panel is open, the background reads forms on the operator's tab by itself.
+// The connection drops when the panel closes (or the background restarts: connect again).
+function stayConnected() {
+  if (!chrome.runtime.connect) return;   // web demo: its bus reads pages by itself
+  chrome.runtime.connect({ name: "panel" }).onDisconnect.addListener(() => setTimeout(stayConnected, 1000));
+}
+stayConnected();
 
 (async () => {
   try {

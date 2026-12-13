@@ -56,9 +56,51 @@
     });
   }
 
+  // the portal frame and any frames inside it (a form can sit in an iframe of the portal page)
+  const portalWindows = () => [...listeners.keys()].filter((w) => w !== panel().contentWindow && !w.closed);
+
   async function broadcast(state, extra = {}) {
     emit(panel().contentWindow, { type: "state", state, ...extra });
-    emit(portal().contentWindow, { type: "state", state, adapter: await loadAdapter(), ...extra });
+    const a = await loadAdapter();
+    for (const win of portalWindows()) emit(win, { type: "state", state, adapter: a, ...extra });
+  }
+
+  // One form out of what each frame read: the top page's fields first. Same as extension/background.js.
+  function mergeScans(scans) {
+    scans = scans.filter((s) => s && Array.isArray(s.fields));
+    if (!scans.length) return null;
+    const top = scans.find((s) => s.top) || scans[0];
+    const withFields = scans.filter((s) => s.fields.length).sort((a, b) => (b.top - a.top) || (b.fields.length - a.fields.length));
+    return { title: top.title, heading: top.heading || withFields[0]?.heading || "", url: top.url,
+             fields: withFields.flatMap((s) => s.fields) };
+  }
+
+  // In the demo the portal frame is the operator's "tab" and its page is the top: scan reports
+  // top only for the portal frame itself.
+  async function readPage(auto) {
+    const scans = [];
+    for (const win of portalWindows()) {
+      const s = await request(win, { type: "scan" });
+      if (s) scans.push({ ...s, top: win === portal().contentWindow });
+    }
+    const scan = mergeScans(scans);
+    if (auto) {   // read by itself: only a real form, and only when something changed
+      const key = scan ? scan.url + "|" + scan.fields.map((f) => f.frame + f.selector).join("|") : "";
+      if (!scan || scan.fields.length < 2 || key === lastRead) return null;
+      lastRead = key;
+    }
+    if (!scan?.fields?.length) throw new Error("इस पेज पर भरने लायक कोई फ़ील्ड नहीं मिली");
+    const { sid: id } = await ensureSession();
+    const state = await api(`/session/${id}/page`, { method: "POST", json: scan });
+    await broadcast(state);
+    if (auto) emit(panel().contentWindow, { type: "page_read", title: state.form_title });
+    return { state };
+  }
+  let lastRead = "";
+  let autoTimer = null;
+  function autoRead(wait = 600) {
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(() => readPage(true).catch((e) => console.debug("FormBol auto-read", e.message)), wait);
   }
 
   function b64ToBlob(b64, mime) {
@@ -87,15 +129,14 @@
       case "page_mismatch":
       case "page_unknown":
         emit(panel().contentWindow, { type: msg.type });
+        if (msg.type === "page_unknown") autoRead();   // the panel is always open in the demo
         return {};
-      case "read_page": {   // page mode: the fill engine reads the form in the portal frame
-        const scan = await request(portal().contentWindow, { type: "scan" });
-        if (!scan?.fields?.length) throw new Error("इस पेज पर भरने लायक कोई फ़ील्ड नहीं मिली");
-        const { sid: id } = await ensureSession();
-        const state = await api(`/session/${id}/page`, { method: "POST", json: scan });
-        await broadcast(state);
-        return { state };
-      }
+      case "page_changed":   // a read form changed (next step, a section opened): read it again
+        autoRead(300);
+        return {};
+      case "read_page":   // page mode: the fill engine reads the form in the portal frame and its frames
+        lastRead = "";
+        return readPage(false);
       case "page_options": {
         const { sid: id } = await ensureSession();
         const state = await api(`/session/${id}/page_options`, { method: "POST", json: { field: msg.field, options: msg.options } });
@@ -164,17 +205,37 @@
 
   // The portal frame is a plain page: inject the shim and the extension's fill engine on every load
   // (called from the iframe's onload attribute).
-  function portalLoaded() {
-    const win = portal().contentWindow;
-    listeners.delete(win);   // the old page's listeners are gone with it
-    const doc = portal().contentDocument;
-    if (!doc || !doc.location.pathname.startsWith("/portal/")) return;
+  function inject(doc) {
     for (const src of ["/web/shim.js", "/ext/content.js"]) {
       const s = doc.createElement("script");
       s.src = src;
       s.async = false;
       doc.head.appendChild(s);
     }
+  }
+
+  // a frame inside the portal page (same origin): give it the fill engine too, on every load
+  function injectFrames(doc) {
+    for (const f of doc.querySelectorAll("iframe")) {
+      if (f.dataset.formbol) continue;
+      f.dataset.formbol = "1";
+      const load = () => {
+        const d = f.contentDocument;
+        if (d && d.location.pathname.startsWith("/portal/")) { inject(d); injectFrames(d); }
+      };
+      f.addEventListener("load", load);
+      if (f.contentDocument?.readyState === "complete") load();
+    }
+  }
+
+  function portalLoaded() {
+    for (const win of portalWindows()) listeners.delete(win);   // the old page's listeners are gone with it
+    for (const win of [...listeners.keys()]) if (win.closed) listeners.delete(win);
+    lastRead = "";
+    const doc = portal().contentDocument;
+    if (!doc || !doc.location.pathname.startsWith("/portal/")) return;
+    inject(doc);
+    injectFrames(doc);
   }
 
   window.FormBolBus = {
@@ -189,7 +250,7 @@
   window.addEventListener("DOMContentLoaded", () => {
     fetch("/health").then((r) => r.json()).then((h) => {
       const speech = h.stt === "sarvam" ? "Sarvam" : "Chrome built-in (SARVAM_API_KEY not set)";
-      const extract = h.extractor === "rules" ? "offline rules (ANTHROPIC_API_KEY not set)" : "Claude";
+      const extract = { rules: "offline rules (no ANTHROPIC_API_KEY or GEMINI_API_KEY)", gemini: "Gemini" }[h.extractor] || "Claude";
       document.getElementById("engines").textContent = `Speech: ${speech} · Field extraction: ${extract}`;
     }).catch(() => {});
   });

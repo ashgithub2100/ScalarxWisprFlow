@@ -25,9 +25,12 @@
   <label class="btn primary">📷 फ़ोटो खींचें<input id="cam" type="file" accept="image/*" capture="environment"></label>
   <label class="btn">🖼 गैलरी या PDF से चुनें<input id="pick" type="file" accept="image/*,application/pdf"></label>
   <div id="out">फ़ोटो भेजने पर फॉर्म कंप्यूटर पर अपने आप भरेगा।</div>
-  <small>FormBol फ़ोटो सेव नहीं करता। फ़ोटो पढ़ने के लिए Anthropic (Claude) को भेजी जाती है। यह लिंक 10 मिनट चलता है, किसी और को न भेजें।</small>
+  <small>FormBol फ़ोटो सेव नहीं करता। फ़ोटो पढ़ने के लिए <span id="ai">Anthropic (Claude)</span> को भेजी जाती है। यह लिंक 10 मिनट चलता है, किसी और को न भेजें।</small>
 <script>
 const out = document.getElementById("out");
+fetch("/health").then((r) => r.json())
+  .then((h) => { if (h.extractor === "gemini") document.getElementById("ai").textContent = "Google (Gemini)"; })
+  .catch(() => {});
 const token = location.pathname.split("/").filter(Boolean).pop();
 
 function show(text, cls) { out.textContent = text; out.className = cls || ""; }

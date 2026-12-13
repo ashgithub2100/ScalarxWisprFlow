@@ -102,20 +102,78 @@ async function broadcast(state, extra = {}) {
   }
 }
 
-async function readPage() {
-  // Page mode: read the form on the operator's current tab. The panel asked for site access first.
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+// One form out of what each frame of the tab read: the top page's fields first, then the
+// frames' (government portals often put the form in an iframe). Same as web/bus.js.
+function mergeScans(scans) {
+  scans = scans.filter((s) => s && Array.isArray(s.fields));
+  if (!scans.length) return null;
+  const top = scans.find((s) => s.top) || scans[0];
+  const withFields = scans.filter((s) => s.fields.length).sort((a, b) => (b.top - a.top) || (b.fields.length - a.fields.length));
+  return { title: top.title, heading: top.heading || withFields[0]?.heading || "", url: top.url,
+           fields: withFields.flatMap((s) => s.fields) };
+}
+
+const lastRead = {};   // tab id -> what was read last time, so an unchanged form isn't sent again
+
+async function readPage(tabId = null, auto = false) {
+  // Page mode: read the form on the operator's tab, in every frame. The panel asked for site access first.
+  const tab = tabId ? await chrome.tabs.get(tabId) : (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0];
   if (!tab || !/^https?:/.test(tab.url || "")) throw new Error("इस टैब पर कोई वेब फॉर्म नहीं है");
-  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
-  const scan = await chrome.tabs.sendMessage(tab.id, { type: "scan" });
+  await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ["content.js"] });
+  const results = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true },
+                                                          func: () => window.__formbolScan?.() });
+  const scan = mergeScans(results.map((r) => r.result));
+  if (auto) {
+    // read by itself: only a real form (two or more fields), and only when something changed
+    const key = scan ? scan.url + "|" + scan.fields.map((f) => f.frame + f.selector).join("|") : "";
+    if (!scan || scan.fields.length < 2 || lastRead[tab.id] === key) return null;
+    lastRead[tab.id] = key;
+  }
   if (!scan?.fields?.length) throw new Error("इस पेज पर भरने लायक कोई फ़ील्ड नहीं मिली");
   const { sid } = await ensureSession();
   const state = await api(`/session/${sid}/page`, { method: "POST", json: scan });
   const ids = (await pageTabs()).filter((id) => id !== tab.id);
   await chrome.storage.session.set({ pageTabs: [...ids, tab.id].slice(-5) });
   await broadcast(state);
+  if (auto) chrome.runtime.sendMessage({ type: "page_read", title: state.form_title }).catch(() => {});
   return { state };
 }
+
+// Reading by itself: while the side panel is open, a form on the operator's tab is read when the page
+// loads or the operator switches to it, and read again when it changes (next step, a section opening).
+// Only on sites the operator allowed (📄 asks once) and never on a page with a hand-written adapter.
+let panelsOpen = 0;
+const autoTimers = {};
+function autoRead(tabId, wait = 600) {
+  clearTimeout(autoTimers[tabId]);
+  autoTimers[tabId] = setTimeout(async () => {
+    delete autoTimers[tabId];
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (!tab.active || !/^https?:/.test(tab.url || "") || await adapterFor(tab.url)) return;
+      if (!(await chrome.permissions.contains({ origins: [new URL(tab.url).origin + "/*"] }))) return;
+      await readPage(tabId, true);
+    } catch (e) {
+      console.debug("FormBol auto-read", e.message);
+    }
+  }, wait);
+}
+async function autoReadActive() {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (tab) autoRead(tab.id);
+}
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "panel") return;
+  panelsOpen++;
+  autoReadActive();
+  port.onDisconnect.addListener(() => { panelsOpen = Math.max(0, panelsOpen - 1); });
+});
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.url) delete lastRead[tabId];
+  if (panelsOpen && info.status === "complete" && tab.active) autoRead(tabId);
+});
+chrome.tabs.onActivated.addListener(({ tabId }) => { if (panelsOpen) autoRead(tabId); });
+chrome.tabs.onRemoved.addListener((tabId) => { delete lastRead[tabId]; });
 
 function b64ToBlob(b64, mime) {
   const bin = atob(b64);
@@ -144,8 +202,13 @@ async function handle(msg, sender) {
     case "page_mismatch":
     case "page_unknown":
       chrome.runtime.sendMessage({ type: msg.type, url: sender.tab.url }).catch(() => {});
+      if (msg.type === "page_unknown" && panelsOpen) autoRead(sender.tab.id);
+      return {};
+    case "page_changed":   // a read form changed: read it again (also while the panel is closed)
+      if ((await pageTabs()).includes(sender.tab.id)) autoRead(sender.tab.id, 300);
       return {};
     case "read_page":
+      delete lastRead[(await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id];
       return readPage();
     case "page_options": {   // a dependent dropdown on a read page loaded its options
       const { sid } = await ensureSession();

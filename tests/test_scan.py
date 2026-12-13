@@ -115,6 +115,100 @@ def test_page_api_fills_by_voice_and_follows_dependent_dropdowns(client):
     assert client.post(f"/session/{sid}/page_options", json={"field": "nope", "options": []}).status_code == 400
 
 
+def test_offline_rules_fill_only_answers_not_questions_or_chatter(client):
+    sid = client.post("/session").json()["session_id"]
+    client.post(f"/session/{sid}/consent")
+    client.post(f"/session/{sid}/page", json=PENSION)
+    turn = lambda t: client.post(f"/session/{sid}/turn", data={"text": t}).json()["state"]
+    # the operator asking, or a bare "हाँ जी", fills nothing
+    for said in ("आपका नाम क्या है?", "अच्छा बताइए आपका नाम", "हाँ जी"):
+        assert not turn(said)["fields"].get("applicant_name", {}).get("display")
+    st = turn("जी, इनका नाम सुनीता शर्मा है")
+    assert st["fields"]["applicant_name"]["display"] == "सुनीता शर्मा"
+    st = turn("अच्छा जोधपुर")
+    assert st["fields"]["district"]["value"] == "101"
+    st = turn("आपकी सालाना आमदनी कितनी है")
+    assert not st["fields"].get("annual_income", {}).get("display")
+    # "नहीं" ending an answer is not a correction (it once left "ं" in the field filled last)
+    st = turn("कुछ ज़्यादा नहीं")
+    assert st["fields"]["district"]["value"] == "101" and st["fields"]["applicant_name"]["display"] == "सुनीता शर्मा"
+
+
+# portal/anyform.html as the extension reads it: a web component, custom dropdowns, a type-ahead box,
+# a rich-text box, and part of the form in an iframe (its fields carry that frame's address).
+TOP, FAMILY = "http://x/portal/anyform.html", "http://x/portal/anyform-family.html"
+STEP1 = {"title": "Ration Card Update — mock portal", "url": TOP, "fields": [
+    {"selector": "fb-field >>> #i", "label": "Applicant name (head of family) *", "type": "text", "frame": TOP},
+    {"selector": "[name=relName]", "label": "Father's / Husband's name *", "type": "text", "frame": TOP},
+    {"selector": "#gender", "label": "Gender *", "type": "combo", "frame": TOP, "options": [
+        {"value": "महिला / Female", "label": "महिला / Female"}, {"value": "पुरुष / Male", "label": "पुरुष / Male"}]},
+    {"selector": "#dist", "label": "District *", "type": "select", "frame": TOP, "options": [
+        {"value": "", "label": "Select district"}, {"value": "JDH", "label": "जोधपुर / Jodhpur"}]},
+]}
+STEP2 = {"title": "Ration Card Update — mock portal", "url": TOP, "fields": [
+    {"selector": "#village", "label": "Village *", "type": "combo", "frame": TOP},
+    {"selector": "body > div:nth-of-type(1)", "label": "Full address *", "type": "editable", "frame": TOP},
+    {"selector": "[name=mob]", "label": "Mobile number *", "type": "tel", "frame": TOP},
+    {"selector": "[name=rationNo]", "label": "Ration card number", "type": "text", "frame": TOP},
+    {"selector": "#mName", "label": "Mother's name", "type": "text", "frame": FAMILY},
+    {"selector": "#members", "label": "Number of family members", "type": "number", "frame": FAMILY},
+    {"selector": "#size", "label": "Number of family members", "type": "number", "frame": FAMILY},
+]}
+
+
+def test_custom_widgets_frames_and_shadow_fields():
+    s1, s2 = scan.build_page_form(CAT, STEP1), scan.build_page_form(CAT, STEP2)
+    assert s1["map"]["applicant_name"]["selector"] == "fb-field >>> #i"        # web component field, known id
+    assert s1["map"]["gender"]["type"] == "combo"                              # custom dropdown that listed options
+    assert s1["fields"]["gender"]["type"] == "select"
+    assert rules.match_option(s1["option_lists"]["page:gender"], "महिला").option["value"] == "महिला / Female"
+    assert s2["map"]["village_ward"]["type"] == "combo"                        # type-ahead box with no list yet: typed
+    assert s2["fields"]["village_ward"]["type"] == "text" and "options" not in s2["fields"]["village_ward"]
+    addr = next(k for k, m in s2["map"].items() if m["type"] == "editable")
+    assert s2["fields"][addr]["type"] == "free_text" and s2["fields"][addr]["question"]
+    assert s2["map"]["mother_name"]["frame"] == FAMILY and s2["map"]["mobile"]["frame"] == TOP
+    ration = next(k for k, m in s2["map"].items() if m["selector"] == "[name=rationNo]")
+    assert s2["map"][ration]["manual_only"] and not s2["fields"][ration]["spoken"]   # ID number: operator types it
+
+
+def test_unknown_field_ids_stay_the_same_when_the_page_is_read_again():
+    a, b = scan.build_page_form(CAT, STEP2), scan.build_page_form(CAT, {**STEP2, "fields": STEP2["fields"][::-1]})
+    by_sel = lambda p: {m["selector"]: k for k, m in p["map"].items()}
+    assert by_sel(a)["#members"].startswith("pg_")
+    assert by_sel(a)["#members"] != by_sel(a)["#size"]                        # same label twice: two fields
+    assert by_sel(a)["body > div:nth-of-type(1)"] == by_sel(b)["body > div:nth-of-type(1)"]
+
+
+def test_a_known_dropdown_shown_as_a_type_ahead_box_is_typed_not_matched():
+    page = scan.build_page_form(CAT, {"url": TOP, "fields": [
+        {"selector": "#d", "label": "District", "type": "combo"}, {"selector": "#n", "label": "Name", "type": "text"}]})
+    assert page["fields"]["district"]["type"] == "text" and page["map"]["district"]["type"] == "combo"
+
+
+def test_next_step_keeps_answers_and_a_same_read_changes_nothing(client, monkeypatch):
+    import backend.app as appmod
+    asked = []
+
+    async def questions(labels, timeout=6.0):
+        asked.append(sorted(labels.values()))
+        return {f: f"{label} बताइए?" for f, label in labels.items()}
+    monkeypatch.setattr(appmod.pipeline.extractor, "questions", questions, raising=False)
+    sid = client.post("/session").json()["session_id"]
+    client.post(f"/session/{sid}/consent")
+    st = client.post(f"/session/{sid}/page", json=STEP1).json()
+    st = client.post(f"/session/{sid}/turn", data={"text": "सुनीता"}).json()["state"]
+    assert st["fields"]["applicant_name"]["display"] == "सुनीता"
+    assert client.post(f"/session/{sid}/page", json=STEP1).json()["fields"]["applicant_name"]["display"] == "सुनीता"
+    st = client.post(f"/session/{sid}/page", json=STEP2).json()               # next step of the form
+    assert st["page"]["map"]["mother_name"]["frame"] == FAMILY
+    assert len(asked) == 1 and "Full address" in asked[0]                     # English labels: questions written once
+    client.post(f"/session/{sid}/page", json=STEP2)                           # same form read again
+    less = client.post(f"/session/{sid}/page", json={**STEP2, "fields": STEP2["fields"][:-1]}).json()
+    assert less["form"] == "page" and len(asked) == 1                         # questions for these labels kept
+    back = client.post(f"/session/{sid}/page", json=STEP1).json()             # operator goes back to step 1
+    assert back["fields"]["applicant_name"]["display"] == "सुनीता"            # the answer is still there
+
+
 def test_page_with_nothing_fillable_is_refused(client):
     sid = client.post("/session").json()["session_id"]
     bad = {"title": "Login", "fields": [{"selector": "#p", "label": "Password", "type": "password"},

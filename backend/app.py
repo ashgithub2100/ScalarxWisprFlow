@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import citizen, licence, rules, scan
-from .pipeline import (STT_TIMEOUT_S, ClaudeExtractor, Pipeline, ReplayStore, RuleExtractor, SarvamSTT, SarvamTTS, StageError,
+from .pipeline import (STT_TIMEOUT_S, ClaudeExtractor, GeminiExtractor, Pipeline, ReplayStore, RuleExtractor, SarvamSTT, SarvamTTS, StageError,
                        build_readback, load_fixtures)
 from .schema import DATA_DIR, ROOT, load_adapters, load_catalog
 
@@ -60,8 +60,10 @@ def _build_pipeline() -> Pipeline:
     sarvam_key = _env("SARVAM_API_KEY")
     stt = SarvamSTT(sarvam_key, model=_env("FORMBOL_STT_MODEL", "saaras:v4"),
                     mode=_env("FORMBOL_STT_MODE", "transcribe")) if sarvam_key else None
-    use_claude = _env("FORMBOL_EXTRACTOR", "claude" if _env("ANTHROPIC_API_KEY") else "rules")
-    extractor = ClaudeExtractor(effort=_env("FORMBOL_LLM_EFFORT", "low")) if use_claude == "claude" else RuleExtractor()
+    use = _env("FORMBOL_EXTRACTOR", "claude" if _env("ANTHROPIC_API_KEY") else "gemini" if _env("GEMINI_API_KEY") else "rules")
+    extractor = (ClaudeExtractor(effort=_env("FORMBOL_LLM_EFFORT", "low")) if use == "claude"
+                 else GeminiExtractor(_env("GEMINI_API_KEY"), model=_env("FORMBOL_GEMINI_MODEL")) if use == "gemini"
+                 else RuleExtractor())
     tts = SarvamTTS(sarvam_key) if sarvam_key and _env("FORMBOL_READBACK_TTS", "1") == "1" else None
     replay_mode = _env("REPLAY", "0")  # 0 = off, record = save turns, 1 = serve saved turns only
     replay = ReplayStore(DATA_DIR / "fixtures" / "replay.json") if replay_mode in ("1", "record") else None
@@ -403,6 +405,7 @@ class PageField(BaseModel):
     options: list[dict] = []
     required: bool = False
     value: str = ""        # what is already on the page (typed earlier or pre-filled by the portal)
+    frame: str = ""        # address of the frame the field is in, when the form sits in an iframe
 
 
 class PageScan(BaseModel):
@@ -414,13 +417,23 @@ class PageScan(BaseModel):
 
 @app.post("/session/{sid}/page")
 async def read_page(sid: str, body: PageScan):
-    """Page mode: the extension read a form off the open page; make it the active form."""
+    """Page mode: the extension read a form off the open page; make it the active form.
+    The extension reads again when the form changes (next step, a section opening), so a read
+    that finds the same form changes nothing, and questions already written are kept."""
     sess = _get(sid)
     page = scan.build_page_form(catalog, body.model_dump())
     if not page["form"]["fields"]:
         raise HTTPException(422, "no fillable fields on this page")
+    prev = sess.page if sess.active_form == scan.PAGE_FORM_ID else None
+    if prev and prev["signature"] == page["signature"] and prev["url"] == page["url"]:
+        return _state(sess)
+    for f, d in page["fields"].items():
+        old = (prev or {}).get("fields", {}).get(f) if f.startswith("pg_") else None
+        if old and old.get("label") == d["label"] and old.get("question"):
+            d["question"] = old["question"]
     english = {f: d["label"] for f, d in page["fields"].items()
-               if f.startswith("pg_") and d.get("spoken") and not scan._DEVANAGARI.search(d["label"])}
+               if f.startswith("pg_") and d.get("spoken") and not scan._DEVANAGARI.search(d["label"])
+               and d["question"] == scan.question_for(d["label"], d["type"], page["option_lists"].get(d.get("options"), []))}
     if english and hasattr(pipeline.extractor, "questions"):
         for f, q in (await pipeline.extractor.questions(english)).items():
             page["fields"][f]["question"] = q
@@ -458,7 +471,7 @@ async def _read_photo(sid: str, sess: rules.Session, upload: UploadFile) -> dict
     if not sess.consent:
         raise HTTPException(403, "consent not given")
     if not hasattr(pipeline.extractor, "read_document"):
-        raise HTTPException(503, "फ़ोटो से भरने के लिए सर्वर पर Claude की कुंजी (ANTHROPIC_API_KEY) चाहिए।")
+        raise HTTPException(503, "फ़ोटो से भरने के लिए सर्वर पर Claude या Gemini की कुंजी (ANTHROPIC_API_KEY / GEMINI_API_KEY) चाहिए।")
     mime = (upload.content_type or "").split(";")[0].strip().lower()
     if mime not in PHOTO_TYPES:
         raise HTTPException(415, "सिर्फ़ फ़ोटो (JPG, PNG, WebP) या PDF भेजें।")

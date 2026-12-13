@@ -27,7 +27,7 @@ MAX_FIELDS = 60
 _SKIP = re.compile(r"password|passwd|otp|captcha|one.?time|login|log in|user ?name|user ?id|sign.?in|"
                    r"पासवर्ड|ओटीपी|कैप्चा|लॉगिन|सुरक्षा कोड|security code|verification code", re.I)
 _SENSITIVE = re.compile(r"aadha?ar|आधार|\bpan\b|पैन|account|खाता|ifsc|\bbank\b|बैंक|voter|मतदाता|epic|passport|"
-                        r"पासपोर्ट|ration card no|राशन कार्ड (?:संख्या|नंबर)|\buid\b|\bcard no", re.I)
+                        r"पासपोर्ट|ration card (?:no|num)|राशन कार्ड (?:संख्या|नंबर)|\buid\b|\bcard no", re.I)
 _RELATION = [("father_name", re.compile(r"father|पिता|husband|पति|guardian|संरक्षक", re.I)),
              ("mother_name", re.compile(r"mother|माता|माँ|मां", re.I))]
 _NAME = re.compile(r"name|नाम", re.I)
@@ -135,8 +135,22 @@ def match_service(catalog: Catalog, title: str) -> tuple[str | None, dict | None
     return (best, catalog.services[best]) if best else (None, None)
 
 
+def _page_id(label: str, page_type: str, used: set) -> str:
+    """An id for a field FormBol has no name for, the same each time the page is read, so a
+    re-read (next step of a form, a section that opened) keeps the answers already given."""
+    base = "pg_" + hashlib.sha1(f"{_norm(label)}|{page_type}".encode()).hexdigest()[:8]
+    fid, n = base, 2
+    while fid in used:   # the same label twice on one page (two "Name" boxes)
+        fid, n = f"{base}_{n}", n + 1
+    return fid
+
+
 def build_page_form(catalog: Catalog, scan: dict) -> dict:
-    """scan = {"title", "url", "fields": [{"key", "selector", "label", "type", "options", "required"}]}"""
+    """scan = {"title", "url", "fields": [{"selector", "label", "type", "options", "required", "frame"}]}
+
+    type is the control as the page shows it: text, date, number, select, radio, textarea, also
+    "combo" (a custom dropdown or type-ahead box; its options when the page lists them) and
+    "editable" (a contenteditable box). frame is the address of the frame the field is in."""
     title = clean_label(scan.get("title", "")) or "ऑनलाइन फॉर्म"
     service_id, service = match_service(catalog, " ".join([scan.get("title", ""), scan.get("heading", "")]))
     fields, option_lists, page_map, order, required, skipped = {}, {}, {}, [], [], []
@@ -150,12 +164,15 @@ def build_page_form(catalog: Catalog, scan: dict) -> dict:
         if _SKIP.search(label) or _SKIP.search(f.get("name") or ""):
             skipped.append(label or f.get("name", ""))
             continue
+        # a custom dropdown that listed its options is a dropdown; one that didn't is typed into
+        listed = page_type == "combo" and bool(_page_options(f.get("options"), []))
+        as_type = "select" if listed else {"combo": "text", "editable": "textarea"}.get(page_type, page_type)
         sensitive = bool(_SENSITIVE.search(label))
-        ftype = guess_type(label, page_type)
+        ftype = guess_type(label, as_type)
         known = None if sensitive else match_known_field(catalog, label, ftype)
         if known and known in used:
             known = None  # a second "name" on the page is its own field
-        fid = known or f"pg_{i}"
+        fid = known or _page_id(label or f.get("name", ""), as_type, used)
         used.add(fid)
         if known:
             fdef = {k: v for k, v in catalog.field(known).items() if k != "depends_on"}
@@ -164,7 +181,12 @@ def build_page_form(catalog: Catalog, scan: dict) -> dict:
             fdef = {"type": "id_number" if sensitive else ftype, "label": label or f"फ़ील्ड {i + 1}",
                     "keywords": [w for w in _norm(label).split() if len(w) > 2 and w not in _GENERIC],
                     "question": None, "spoken": not sensitive}
-        if fdef["type"] == "select" or page_type in ("select", "radio"):
+        if page_type == "combo" and not listed and fdef["type"] == "select":
+            # a known dropdown field (district...) shown as a type-ahead box with no list to read:
+            # fill the spoken word; the page's own list picks the match
+            fdef["type"] = "text"
+            fdef.pop("options", None)
+        elif fdef["type"] == "select" or as_type in ("select", "radio"):
             key = f"page:{fid}"
             base_opts = catalog.options_for(known) if known and catalog.field(known).get("options") else []
             option_lists[key] = _page_options(f.get("options"), base_opts)
@@ -173,9 +195,9 @@ def build_page_form(catalog: Catalog, scan: dict) -> dict:
             fdef["question"] = question_for(fdef["label"], fdef["type"], option_lists.get(fdef.get("options"), []))
         fields[fid] = fdef
         order.append(fid)
-        page_map[fid] = {"selector": f["selector"], "type": "radio" if page_type == "radio" else
-                         ("select" if page_type == "select" else "text"),
-                         "input_type": page_type, "manual_only": not fdef.get("spoken")}
+        page_map[fid] = {"selector": f["selector"], "type": page_type if page_type in ("radio", "select", "combo", "editable")
+                         else "text", "input_type": page_type, "frame": f.get("frame") or "",
+                         "manual_only": not fdef.get("spoken")}
         if f.get("required"):
             required.append(fid)
         on_page = str(f.get("value") or "").strip()[:200]
@@ -187,7 +209,7 @@ def build_page_form(catalog: Catalog, scan: dict) -> dict:
         documents = service.get("documents") or catalog.form(service.get("documents_from_form", service_id))["documents"]
     form = {"title": (service or {}).get("title") or title, "page_title": title, "fields": order, "required": required,
             "documents": documents, "next_form": None, "service": service_id}
-    sig = hashlib.sha1("|".join(f"{k}:{v['selector']}" for k, v in page_map.items()).encode()).hexdigest()[:10]
+    sig = hashlib.sha1("|".join(f"{k}:{v['frame']}:{v['selector']}" for k, v in page_map.items()).encode()).hexdigest()[:10]
     return {"form_id": PAGE_FORM_ID, "form": form, "fields": fields, "option_lists": option_lists, "map": page_map,
             "url": scan.get("url", ""), "signature": sig, "skipped": skipped, "values": values,
             "known": [f for f in order if not f.startswith("pg_")]}
